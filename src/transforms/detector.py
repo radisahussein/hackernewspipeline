@@ -3,7 +3,6 @@ import re
 from urllib.parse import urlparse
 
 from transforms.taxonomy import (
-    ALL_KEYWORDS,
     KEYWORD_TO_CATEGORY,
     _AMBIGUOUS_PATTERNS,
     _SIMPLE_PATTERNS,

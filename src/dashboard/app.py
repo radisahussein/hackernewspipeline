@@ -85,25 +85,6 @@ def get_anomaly_feed(week: str, limit: int = 20) -> pd.DataFrame:
 
 
 @st.cache_data(ttl=3600)
-def get_emerging_terms(week: str, limit: int = 20) -> pd.DataFrame:
-    with _connect() as con:
-        # emerging_terms table created by tfidf_discovery if it exists
-        tables = {r[0] for r in con.execute(
-            "SELECT table_name FROM information_schema.tables WHERE table_schema='main'"
-        ).fetchall()}
-        if "emerging_terms" not in tables:
-            return pd.DataFrame(columns=["term", "iso_week", "tfidf_score"])
-        rows = con.execute("""
-            SELECT term, iso_week, tfidf_score
-            FROM emerging_terms
-            WHERE iso_week = ?
-            ORDER BY tfidf_score DESC
-            LIMIT ?
-        """, [week, limit]).fetchall()
-    return pd.DataFrame(rows, columns=["term", "iso_week", "tfidf_score"])
-
-
-@st.cache_data(ttl=3600)
 def get_available_keywords() -> list[str]:
     with _connect() as con:
         rows = con.execute(
@@ -206,15 +187,6 @@ def _render_hype_cycles(week: str) -> None:
         st.bar_chart(diff.rename("Score difference"))
 
 
-def _render_emerging_terms(week: str) -> None:
-    df = get_emerging_terms(week)
-    if df.empty:
-        st.info("No emerging term data for this week. Run `tfidf_discovery.py` to populate.")
-        return
-    df["tfidf_score"] = df["tfidf_score"].round(4)
-    st.dataframe(df, use_container_width=True)
-
-
 # ── Main app ──────────────────────────────────────────────────────────────────
 
 def main() -> None:
@@ -240,16 +212,13 @@ def main() -> None:
         if meta["last_run"]:
             st.caption(f"Last fetch: **{meta['last_run']}**")
 
-    tab1, tab2, tab3 = st.tabs(["Trending Now", "Hype Cycles", "Emerging Terms"])
+    tab1, tab2 = st.tabs(["Trending Now", "Hype Cycles"])
 
     with tab1:
         _render_trending_now(week, category_filter)
 
     with tab2:
         _render_hype_cycles(week)
-
-    with tab3:
-        _render_emerging_terms(week)
 
 
 if __name__ == "__main__":

@@ -2,7 +2,6 @@
 import logging
 
 import pandas as pd
-from scipy import stats
 
 from storage.db import DuckDBStore
 
