@@ -179,3 +179,7 @@
 4. Set `DUCKDB_DOWNLOAD_URL` in Streamlit Cloud env
 5. Deploy from GitHub
 
+
+## a5b4d4a — 2026-12-20
+**Done:** Locked dependencies (uv.lock, Python 3.12), made pytest find src, added a tests workflow, and removed scipy, scikit-learn, requirements.txt, the emerging-terms feature and the unused incremental fetch.
+**Next:** Make ingestion complete and protect the release database.
