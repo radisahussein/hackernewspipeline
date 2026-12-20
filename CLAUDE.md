@@ -55,6 +55,7 @@ Write tests before or immediately after implementing. Never skip.
 
 Test locations:
 - `src/tests/test_client.py` — HN API client, pagination, retry
+- `src/tests/test_storage.py` — DuckDBStore upsert and fetch start time
 - `src/tests/test_detector.py` — keyword detection, false positive cases
 - `src/tests/test_aggregation.py` — weekly rollup SQL correctness
 - `src/tests/test_anomaly.py` — z-score, trending/crashing flags
@@ -188,6 +189,7 @@ e2e_data_pipeline/
     └── tests/
         ├── conftest.py
         ├── test_client.py
+        ├── test_storage.py
         ├── test_detector.py
         ├── test_aggregation.py
         ├── test_anomaly.py
@@ -200,7 +202,7 @@ e2e_data_pipeline/
 
 **DuckDB**: All state lives here. No in-memory state that survives a redeploy.
 
-**Idempotency**: Every insert uses `ON CONFLICT DO NOTHING` on `story_id`. Running twice must produce the same result.
+**Idempotency**: Stories are upserted on `story_id`: a refetch updates only `score`, `num_comments` and `fetched_at`. Stored titles, URLs and `created_at` never change, and no row is ever deleted. Running twice must produce the same result.
 
 **Ambiguous keywords**: `"Go"` and `"Rust"` use word-boundary regex with negative lookahead. Never match "going", "rusty", "go to". Test these explicitly.
 

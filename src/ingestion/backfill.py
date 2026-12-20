@@ -35,7 +35,7 @@ async def backfill() -> None:
                     "Consider reducing WINDOW_HOURS.",
                     cursor.date(), window_end.date(), nb_hits,
                 )
-            inserted = db.insert_stories(stories)
+            inserted = db.upsert_stories(stories)
             total += inserted
             windows += 1
             if windows % 30 == 0:

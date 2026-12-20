@@ -30,9 +30,9 @@ def _current_and_prev_iso_weeks() -> list[str]:
 @task(retries=3, retry_delay_seconds=60, cache_policy=NO_CACHE)
 async def fetch_new_stories(db: DuckDBStore) -> int:
     logger = get_run_logger()
-    since_ts = db.get_last_fetched_at()
+    since_ts = db.fetch_start_ts()
     stories = await fetch_stories(since_ts=since_ts)
-    inserted = db.insert_stories(stories)
+    inserted = db.upsert_stories(stories)
     logger.info("Fetched %d new stories", inserted)
     return inserted
 

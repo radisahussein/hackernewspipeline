@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Any
 
 import duckdb
+import pandas as pd
 
 DEFAULT_DB_PATH = Path(__file__).parent.parent.parent / "hn.duckdb"
 
@@ -57,48 +58,41 @@ class DuckDBStore:
     def init_schema(self) -> None:
         self._conn.execute(SCHEMA_SQL)
 
-    def get_last_fetched_at(self) -> int:
-        """Return max created_at as Unix timestamp, or 0 if table is empty."""
-        result = self._conn.execute(
-            "SELECT MAX(created_at) FROM raw_stories"
-        ).fetchone()
-        if result is None or result[0] is None:
-            return 0
-        ts = result[0]
-        if isinstance(ts, datetime.datetime):
-            return int(ts.timestamp())
-        return 0
+    def fetch_start_ts(self) -> int:
+        """Unix time the next fetch starts from: the newest stored story, or 3 days ago if
+        that is earlier, so recent stories get their points and comments refreshed."""
+        return self._conn.execute(
+            "SELECT LEAST(epoch(MAX(created_at)), epoch(current_timestamp) - 3 * 86400)::BIGINT"
+            " FROM raw_stories"
+        ).fetchone()[0]
 
-    def insert_stories(self, stories: list[dict[str, Any]]) -> int:
-        """Bulk-insert stories, ignore duplicates. Returns inserted row count."""
+    def upsert_stories(self, stories: list[dict[str, Any]]) -> int:
+        """Insert new stories and refresh points and comments of stored ones; titles, URLs and
+        created_at never change. Returns the number of new rows."""
         if not stories:
             return 0
-
-        now = datetime.datetime.now(datetime.UTC)
-        rows = [
-            (
-                s["story_id"],
-                s["title"],
-                s.get("url"),
-                s.get("score") or 0,
-                s.get("num_comments") or 0,
-                s.get("created_at"),
-                now,
-            )
-            for s in stories
-        ]
-
-        before = self._conn.execute("SELECT COUNT(*) FROM raw_stories").fetchone()[0]
-        self._conn.executemany(
+        # One statement cannot upsert a key twice: older DuckDB raises, newer keeps the first copy.
+        batch = pd.DataFrame(stories).drop_duplicates("story_id", keep="last")
+        fetched_at = datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
+        before = self.row_count("raw_stories")
+        # Updating only changed rows keeps a repeated batch from touching fetched_at.
+        self._conn.execute(
             """
-            INSERT OR IGNORE INTO raw_stories
+            INSERT INTO raw_stories
                 (story_id, title, url, score, num_comments, created_at, fetched_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            SELECT story_id, title, url, COALESCE(score, 0), COALESCE(num_comments, 0),
+                   created_at, $fetched_at
+            FROM batch
+            ON CONFLICT (story_id) DO UPDATE SET
+                score = excluded.score,
+                num_comments = excluded.num_comments,
+                fetched_at = excluded.fetched_at
+            WHERE score IS DISTINCT FROM excluded.score
+               OR num_comments IS DISTINCT FROM excluded.num_comments
             """,
-            rows,
+            {"fetched_at": fetched_at},
         )
-        after = self._conn.execute("SELECT COUNT(*) FROM raw_stories").fetchone()[0]
-        return after - before
+        return self.row_count("raw_stories") - before
 
     def row_count(self, table: str) -> int:
         return self._conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]

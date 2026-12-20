@@ -28,7 +28,7 @@ graph TD
 | Skill | Where |
 |-------|-------|
 | Async HTTP with retry | `src/ingestion/client.py` — exponential backoff on 429/5xx |
-| Idempotent ingestion | `ON CONFLICT DO NOTHING` on `story_id` |
+| Idempotent ingestion | `src/storage/db.py` — bulk upsert on `story_id` that refreshes only points and comments |
 | Custom NLP pipeline | `src/transforms/detector.py` — word-boundary regex, false-positive guards |
 | Analytical SQL | `src/transforms/weekly_agg.py` — GROUP BY + window functions |
 | Composite scoring | `src/transforms/hype_score.py` — min-max normalization, weighted sum |
