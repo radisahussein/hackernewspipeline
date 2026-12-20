@@ -91,27 +91,18 @@ Go back to step 1. Reread the problem. Something in your plan was wrong.
 
 ## Branch Strategy
 
-Base branch: `stage`
+Base branch: `main`
 
-One branch per project phase:
-
-| Phase | Branch name | What it covers |
-|-------|-------------|----------------|
-| 1 | `phase/1-ingestion` | HNClient, DuckDBStore, backfill, incremental fetch |
-| 2 | `phase/2-keyword-detection` | Taxonomy, detector, URL extraction |
-| 3 | `phase/3-scoring` | Weekly aggregation, hype score, velocity, anomaly |
-| 4 | `phase/4-orchestration` | Prefect flow, schedule, quality checks |
-| 5 | `phase/5-dashboard` | Streamlit app, all 3 tabs, caching |
-| 6 | `phase/6-deploy` | Streamlit Cloud config, Git LFS, startup script |
+One branch per change, named for what it does (`feat/...`, `fix/...`, `docs/...`).
 
 ### Create branch
 
-Always branch from `stage`:
+Always branch from `main`:
 
 ```bash
-git checkout stage
-git pull origin stage
-git checkout -b phase/1-ingestion
+git checkout main
+git pull origin main
+git checkout -b fix/short-description
 ```
 
 ### Commit rules
@@ -120,17 +111,6 @@ git checkout -b phase/1-ingestion
 - Only commit when tests for newly written code pass
 - Message format: `<type>: <description>` (types: `feat`, `fix`, `test`, `chore`, `refactor`)
 - Keep commits small and focused. A commit should answer: "what changed and why?"
-
-Example commit cadence for Phase 1:
-```
-feat: add HNClient with pagination and retry logic
-test: add tests for HNClient pagination and 429 handling
-feat: add DuckDBStore with schema init and upsert
-test: add DuckDB in-memory tests for insert_stories
-feat: add backfill script with 7-day window loop
-feat: add incremental fetch using last_fetched_at
-chore: verify row counts in hn.duckdb
-```
 
 ### After every commit — log
 
@@ -142,20 +122,20 @@ After each commit, append to `progress.md` in the repo root:
 **Next:** <one sentence: what comes immediately after>
 ```
 
-### Phase done — stop
+### Work done — stop
 
-When a phase is complete:
+When a piece of work is complete:
 1. All tests pass twice
-2. All commits are on the phase branch
-3. Append a phase summary to `progress.md`:
+2. All commits are on the branch
+3. Append a summary to `progress.md`:
 
 ```
-## Phase <N> complete — <date>
-**Done:** <bullet list of everything built in this phase>
-**Next:** <bullet list of first tasks for next phase>
+## <Title> complete — <date>
+**Done:** <bullet list of everything built>
+**Next:** <bullet list of what comes next>
 ```
 
-4. Stop. Do not start the next phase until told to.
+4. Stop. Do not start the next piece of work until told to.
 
 Do not open a PR or merge unless explicitly asked.
 
@@ -164,39 +144,32 @@ Do not open a PR or merge unless explicitly asked.
 ## Project Layout
 
 ```
-e2e_data_pipeline/
 ├── CLAUDE.md
-├── project_plans.md
-├── pyproject.toml
-├── hn.duckdb              # committed via Git LFS after backfill
+├── README.md
+├── progress.md            # one entry per commit
+├── pyproject.toml         # dependencies and pytest settings; uv.lock pins them
+├── run_pipeline.py        # rebuild the derived tables without fetching
+├── .github/workflows/
+│   ├── daily_pipeline.yml # daily fetch + rebuild, uploads hn.duckdb to release v1.0.0
+│   └── tests.yml          # pytest on every push and pull request
+├── .streamlit/config.toml # dashboard theme
+├── docs/dashboard.png     # README screenshot
 └── src/
-    ├── ingestion/
-    │   └── client.py      # fetch_stories() — windowed fetch from a start time to now
-    ├── storage/
-    │   └── db.py          # DuckDBStore — raw_stories schema, derived table definitions, upsert
+    ├── ingestion/client.py      # fetch_stories(): 6-hour windows, split at Algolia's hit cap, retry
+    ├── storage/db.py            # DuckDBStore: schema, upsert, fetch start time
     ├── transforms/
-    │   ├── taxonomy.py    # TAXONOMY dict, AMBIGUOUS patterns, NOT_KEYWORDS phrases
-    │   ├── detector.py    # detect_keywords(title)
+    │   ├── taxonomy.py          # TAXONOMY, patterns, NOT_KEYWORDS phrases
+    │   ├── detector.py          # detect_keywords(title)
     │   ├── keyword_pipeline.py  # batch detection over raw_stories
     │   ├── rebuild.py           # rebuilds every derived table in one transaction
-    │   ├── tfidf_discovery.py   # emerging term detection
-    │   ├── weekly_agg.py        # SQL rollup → weekly_mentions, with the 0–100 hype score
-    │   └── velocity.py          # SQL: weekly change, z-score, trending/crashing flags
-    ├── pipeline/
-    │   └── flow.py        # Prefect @flow — daily_pipeline()
-    ├── dashboard/
-    │   └── app.py         # Streamlit — This week and Trends views, cached DuckDB queries
-    └── tests/
-        ├── conftest.py
-        ├── test_client.py
-        ├── test_storage.py
-        ├── test_flow.py
-        ├── test_detector.py
-        ├── test_aggregation.py
-        ├── test_anomaly.py
-        ├── test_dashboard.py
-        └── test_rebuild.py
+    │   ├── weekly_agg.py        # weekly_mentions: zero-filled grid with the hype score
+    │   └── velocity.py          # keyword_velocity: change, z-score, trending/crashing flags
+    ├── pipeline/flow.py         # Prefect flow: fetch, rebuild, quality checks
+    ├── dashboard/app.py         # Streamlit: This week and Trends views, database refresh
+    └── tests/                   # conftest.py and one test_*.py per area listed above
 ```
+
+The database `hn.duckdb` is not in Git: its home is the asset of the public release `v1.0.0`. The daily workflow downloads it, updates it and uploads it again; the dashboard and local runs download it from there. `*.duckdb` is git-ignored.
 
 ---
 
@@ -220,25 +193,15 @@ e2e_data_pipeline/
 
 ---
 
-## Python Stack
+## Commands
 
-```toml
-[tool.uv]
-python = "3.12"
+Dependencies and Python version: see `pyproject.toml` and `uv.lock`.
 
-[dependencies]
-httpx = "*"
-duckdb = "*"
-pandas = "*"
-prefect = "*"
-scipy = "*"
-scikit-learn = "*"
-streamlit = "*"
-pytest = { optional = true }
-pytest-asyncio = { optional = true }
+```bash
+uv sync                                                  # install
+uv run pytest src/tests/ -v                              # tests
+uv run streamlit run src/dashboard/app.py                # dashboard (needs hn.duckdb in the repo root)
+uv run python run_pipeline.py                            # rebuild the derived tables without fetching
+uv run python src/pipeline/flow.py                       # fetch new stories, rebuild, quality checks
+uv run python src/pipeline/flow.py --start 2024-05-18    # refetch every story since a date
 ```
-
-Run tests: `uv run pytest src/tests/ -v`
-Run dashboard: `uv run streamlit run src/dashboard/app.py`
-Rebuild the derived tables without fetching: `uv run python run_pipeline.py`
-Refetch every story since a date: `uv run python src/pipeline/flow.py --start 2024-05-18`
