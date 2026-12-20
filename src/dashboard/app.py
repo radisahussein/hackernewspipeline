@@ -27,8 +27,6 @@ NO_DATA = "There is no trend data to show yet: the database is missing or out of
 CATEGORY_NAMES = ["All", *TAXONOMY]
 CATEGORIES = pd.DataFrame(KEYWORD_TO_CATEGORY.items(), columns=["keyword", "category"])
 PERIODS = {"3 months": 13, "6 months": 26, "1 year": 52, "All": None}
-MEASURES = {"Stories per week": ("stories", "Stories per week"),
-            "Hype score": ("hype", "Hype score (0-100, relative to each week)")}
 HYPE_HELP = ("0.5 × stories + 0.3 × total points + 0.2 × total comments, each ranked 0-100 among all "
              "keywords that week.")
 HOW_IT_WORKS = """
@@ -114,7 +112,7 @@ def get_overview() -> dict:
 
 @st.cache_data(ttl=3600)
 def get_unusual(week: datetime.date, category: str) -> pd.DataFrame:
-    """Up to 5 flagged keywords of the week, most unusual first, each with its top story."""
+    """The flagged keywords of the week, most unusual first, each with its top story."""
     return _query("""
         WITH week_stories AS (
             SELECT ke.keyword, rs.story_id, rs.title, rs.score, rs.num_comments, rs.created_at
@@ -131,7 +129,6 @@ def get_unusual(week: datetime.date, category: str) -> pd.DataFrame:
         -- One story per keyword before the limit, so one keyword's stories cannot push out another.
         QUALIFY row_number() OVER (PARTITION BY keyword ORDER BY s.score DESC NULLS LAST, s.story_id) = 1
         ORDER BY abs(kv.z_score) DESC
-        LIMIT 5
     """, week=week, category=category)
 
 
@@ -242,11 +239,12 @@ def _colour_slots(previous: dict[str, int], selected: list[str], size: int) -> d
 
 
 def _unusual(week, category: str) -> None:
-    st.subheader("Unusual this week", anchor=False)
+    st.subheader("Unusual that week", anchor=False,
+                 help="A keyword is flagged when its share of the week's stories is more than 2 standard deviations from its average over the previous 12 weeks, and it had 5 or more stories this week or the week before.")
     st.caption("Keywords with far more or far fewer stories than in a typical week.")
     rows = get_unusual(week, category)
     if rows.empty:
-        st.write("Nothing unusual this week: every keyword is within its normal range.")
+        st.write("Nothing unusual that week: every keyword is within its normal range.")
     for row in rows.itertuples():
         typical = f"about {row.baseline_mentions:.0f}" if row.baseline_mentions >= 1 else "fewer than 1"
         with st.container(border=True):
@@ -257,7 +255,7 @@ def _unusual(week, category: str) -> None:
 
 
 def _bars(df: pd.DataFrame) -> alt.LayerChart:
-    span = 1.6 * df["change"].abs().max()
+    span = 2.2 * df["change"].abs().max()
     domain = [-span if (df["change"] < 0).any() else 0, span if (df["change"] > 0).any() else 0]
     base = alt.Chart(df).encode(
         y=alt.Y("keyword:N", sort=df["keyword"].tolist(), title=None),
@@ -310,7 +308,7 @@ def _this_week(week, category: str) -> None:
     _week_table(week, category)
 
 
-def _lines(df: pd.DataFrame, selected: list[str], field: str, title: str) -> alt.LayerChart:
+def _lines(df: pd.DataFrame, selected: list[str]) -> alt.LayerChart:
     palette = st.get_option("theme.chartCategoricalColors")
     slots = _colour_slots(st.session_state.get("slots", {}), selected, len(palette))
     st.session_state.slots = slots
@@ -322,7 +320,7 @@ def _lines(df: pd.DataFrame, selected: list[str], field: str, title: str) -> alt
     base = alt.Chart(df).encode(
         # Month ticks: week ticks would fall on Sundays, a day before each Monday-to-Sunday week.
         x=alt.X("week_start:T", title=None, axis=alt.Axis(format="%b %Y", tickCount="month", labelAngle=0)),
-        y=alt.Y(f"{field}:Q", title=title, axis=alt.Axis(tickMinStep=1)),
+        y=alt.Y("stories:Q", title="Stories per week", axis=alt.Axis(tickMinStep=1)),
         color=alt.Color("keyword:N", legend=alt.Legend(orient="top", title=None), scale=alt.Scale(
             domain=selected, range=[palette[slots[k]] for k in selected])),
         tooltip=[alt.Tooltip("week:N", title="Week of"), alt.Tooltip("keyword:N", title="Keyword"),
@@ -331,20 +329,16 @@ def _lines(df: pd.DataFrame, selected: list[str], field: str, title: str) -> alt
     lines = base.transform_filter("!datum.in_progress").mark_line(strokeWidth=2)
     hover = base.mark_point(size=90, opacity=0)
     partial = base.transform_filter("datum.in_progress").mark_point(filled=False, size=60, strokeWidth=2)
-    note = alt.Chart(pd.DataFrame({"week_start": [current]})).mark_text(
-        text="in progress", align="right", baseline="top", dx=4, color=st.get_option("theme.textColor"),
-    ).encode(x="week_start:T", y=alt.value(0))
-    return (lines + partial + hover + note).properties(height=360)
+    return (lines + partial + hover).properties(height=360)
 
 
 def _trends(week, category: str) -> None:
     keywords = get_keywords(category)
     key = f"keywords-{category}"
-    pick, period_col, measure_col = st.columns([3, 2, 2], vertical_alignment="bottom")
+    pick, period_col = st.columns([3, 2], vertical_alignment="bottom")
     selected = pick.multiselect("Keywords", keywords, default=keywords[:4], key=key,
                                 max_selections=len(st.get_option("theme.chartCategoricalColors")))
     period = period_col.segmented_control("Period", list(PERIODS), default="6 months", required=True)
-    measure = measure_col.segmented_control("Measure", list(MEASURES), default="Stories per week", required=True)
     if not selected:
         st.info("Pick one or more keywords to see their weekly trend.")
         st.button("Reset", on_click=st.session_state.pop, args=(key, None))
@@ -352,12 +346,12 @@ def _trends(week, category: str) -> None:
     weeks = PERIODS[period]
     since = week - datetime.timedelta(weeks=weeks - 2) if weeks else datetime.date.min
     df = get_trend(tuple(selected), since)
-    field, title = MEASURES[measure]
-    st.altair_chart(_lines(df, selected, field, title),
-                    alt=f"Line chart of {title.lower()} for {', '.join(selected)}, one line per keyword.")
+    st.altair_chart(_lines(df, selected),
+                    alt=f"Line chart of stories per week for {', '.join(selected)}, one line per keyword.")
+    st.caption("Hollow points: the week in progress.")
     with st.expander("Numbers behind this chart"):
         table = df.assign(week_start=df["week_start"].dt.date)
-        st.dataframe(table.pivot(index="week_start", columns="keyword", values=field)[selected])
+        st.dataframe(table.pivot(index="week_start", columns="keyword", values="stories")[selected])
     st.subheader("Top stories", anchor=False)
     st.caption(f"Most points in this period, for {', '.join(selected)}.")
     for row in get_top_stories(tuple(selected), since).itertuples():
@@ -368,8 +362,8 @@ def _header(overview: dict) -> str:
     """Draw the provenance, week line and category pills; return the chosen category."""
     st.caption(
         f"{overview['stories']:,} stories since {_day(overview['since'])} · updated daily · "
-        f"last update {_day(overview['updated'])}, {overview['updated']:%H:%M} UTC · "
-        f"[Code on GitHub]({REPO_URL})")
+        f"last update {_day(overview['updated'])}, {overview['updated']:%H:%M} UTC")
+    st.markdown(f"[Code on GitHub]({REPO_URL})")
     st.markdown(f"**Week of {_day(overview['week'])}** · the latest complete week, Monday to Sunday")
     return st.pills("Category", CATEGORY_NAMES, default="All", required=True)
 
@@ -377,6 +371,7 @@ def _header(overview: dict) -> str:
 def main() -> None:
     st.set_page_config(page_title="TechPulse · Hacker News tech trends", page_icon=":material/radar:",
                        layout="wide")
+    st.html("<style>.stMultiSelect [data-baseweb=tag] span{color:#0E1117}</style>")
     st.title("TechPulse", anchor=False)
     st.markdown("Which languages, tools and AI names Hacker News is talking about, week by week.")
     overview = get_overview() if _db_ready() else None
@@ -385,7 +380,7 @@ def main() -> None:
         return
     category = _header(overview)
     week = overview["week"].date()
-    this_week, trends = st.tabs(["This week", "Trends"])
+    this_week, trends = st.tabs([f"Week of {_day(week)}", "Trends"])
     with this_week:
         _this_week(week, category)
     with trends:
