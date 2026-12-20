@@ -36,23 +36,32 @@ TAXONOMY: dict[str, list[str]] = {
         "Coolify", "Kamal",
     ],
     "Companies": [
-        "Anthropic", "OpenAI", "Google DeepMind", "Mistral", "Hugging Face",
-        "Databricks", "Snowflake", "HashiCorp", "JetBrains", "Grafana Labs",
-        "Confluent", "dbt Labs", "Posit",
+        "Anthropic", "OpenAI", "Google DeepMind", "Databricks", "Snowflake",
+        "HashiCorp", "JetBrains", "Grafana Labs", "Confluent", "dbt Labs", "Posit",
     ],
 }
 
-# Terms requiring special regex (word boundary + negative lookahead)
-# Values are raw regex patterns applied to the full title/url text
+# Full patterns for keywords that are also common words: R needs a word saying it is the
+# language, and Go must not be the verb.
 AMBIGUOUS: dict[str, str] = {
-    "Go": r"\bGo\b(?!\s+(?:to|ahead|back|through|away|home|on|off|up|down|out|in|over|under))",
-    "Rust": r"\bRust\b(?!y\b)",
-    "R": r"\bR\b(?=\s+(?:language|programming|package|cran|tidyverse|\d)|\s*$)",
-    "C": r"\bC\b(?=\s+(?:language|programming|\+\+|#))",
-    "Lua": r"\bLua\b",
-    "RAG": r"\bRAG\b",
-    "MCP": r"\bMCP\b",
+    "Go": r"(?<!\w)G[oO](?!\w)(?!\s+(?i:to|ahead|back|through|away|home|on|off|up|down|out|in|over|under))",
+    "R": r"(?<!\w)R(?=\s+(?i:language|programming|package|cran|tidyverse|\d))",
 }
+
+# Other capitalisations of these name something else: ReAct, LoRa radio, ARM NEON, SOLID principles.
+EXACT_CASE = {"React", "LoRA", "Neon", "Solid"}
+
+# Title Case phrases that hold a keyword but name something else, each found in 10 or more
+# stories. Detection removes them from a title first. "Gemini 4 Neon" is a Gemini model, and
+# "UV" in capitals is ultraviolet light, while the Python tool is written uv.
+NOT_KEYWORDS = re.compile(
+    r"\b(?:Pok[eé]mon Go|Legion Go|Let(?:ting)? Go|Could Go|Will Go|You Go|Not Go"
+    r"|Go Wrong|Go Public|Go After|Go Brr+|Go-To"
+    r"|Taylor Swift|Jonathan Swift|Spring \d{4}|Spring Festival|Crystal Ball|Crystal Palace"
+    r"|Franz Kafka|American Express|PCI Express|Solid[- ]State|Asahi Remix|Claude Shannon"
+    r"|Gemini Protocol|(?<=\d )Neon|(?-i:UV))\b",
+    re.IGNORECASE,
+)
 
 # Build lookup: keyword -> category
 KEYWORD_TO_CATEGORY: dict[str, str] = {
@@ -61,17 +70,16 @@ KEYWORD_TO_CATEGORY: dict[str, str] = {
     for kw in keywords
 }
 
-# All keywords as a flat list
-ALL_KEYWORDS: list[str] = list(KEYWORD_TO_CATEGORY.keys())
 
-# Precompile patterns for non-ambiguous keywords
-# Use word boundary; escape dots for things like "Next.js"
-_SIMPLE_PATTERNS: dict[str, Pattern] = {}
-for _kw in ALL_KEYWORDS:
-    if _kw not in AMBIGUOUS:
-        escaped = re.escape(_kw)
-        _SIMPLE_PATTERNS[_kw] = re.compile(rf"\b{escaped}\b", re.IGNORECASE)
+def _compile(kw: str) -> Pattern:
+    """A keyword spelled with a capital keeps its first letter's case, so "go wrong" is not Go
+    but "Gitlab" is GitLab; an all-lowercase keyword matches in any case."""
+    if kw in AMBIGUOUS:
+        return re.compile(AMBIGUOUS[kw])
+    word = re.escape(kw) if kw in EXACT_CASE else rf"{re.escape(kw[0])}(?i:{re.escape(kw[1:])})"
+    # No end boundary after a symbol, so "C++20" still counts as C++.
+    end = r"(?!\w)" if kw[-1].isalnum() else ""
+    return re.compile(rf"(?<!\w){word}{end}", re.IGNORECASE if kw.islower() else 0)
 
-_AMBIGUOUS_PATTERNS: dict[str, Pattern] = {
-    kw: re.compile(pattern, re.IGNORECASE) for kw, pattern in AMBIGUOUS.items()
-}
+
+PATTERNS: dict[str, Pattern] = {kw: _compile(kw) for kw in KEYWORD_TO_CATEGORY}

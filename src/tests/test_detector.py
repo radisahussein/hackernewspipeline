@@ -1,7 +1,10 @@
 """Tests for keyword detection — explicit false positive cases required."""
 import pytest
 
+from storage.db import DuckDBStore
 from transforms.detector import detect_keywords
+from transforms.keyword_pipeline import run_keyword_pipeline
+from transforms.taxonomy import KEYWORD_TO_CATEGORY
 
 
 # --- Rust ---
@@ -16,10 +19,6 @@ def test_detect_rust_false_positive_rusty():
 
 def test_detect_rust_false_positive_rusty_pipes():
     assert "Rust" not in detect_keywords("rusty old pipes in my basement")
-
-
-def test_detect_rust_in_url_path():
-    assert "Rust" in detect_keywords("New compiler released", "https://github.com/rust-lang/rust")
 
 
 # --- Go ---
@@ -62,10 +61,6 @@ def test_detect_python_in_title():
     assert "Python" in detect_keywords("Python 3.12 performance improvements")
 
 
-def test_detect_python_in_url():
-    assert "Python" in detect_keywords("Type hints guide", "https://docs.python.org/3/")
-
-
 # --- TypeScript ---
 
 def test_detect_typescript_in_title():
@@ -78,14 +73,123 @@ def test_detect_docker_in_title():
     assert "Docker" in detect_keywords("Docker Desktop 4.26 released")
 
 
-# --- URL domain extraction ---
+# --- Titles only: a link's host and path are not mentions (most GitHub events came from github.com links) ---
 
-def test_detect_keyword_from_github_url_path():
-    assert "Rust" in detect_keywords("Show HN", "https://github.com/rust-lang/cargo")
+def test_keyword_pipeline_keyword_only_in_url_gives_no_event():
+    with DuckDBStore(db_path=":memory:") as db:
+        db.conn.execute(
+            "INSERT INTO raw_stories (story_id, title, url) VALUES "
+            "(47293415, 'Warn about PyPy being unmaintained', 'https://github.com/astral-sh/uv/pull/17643')"
+        )
+        run_keyword_pipeline(db)
+        assert db.row_count("keyword_events") == 0
 
 
-def test_detect_astro_from_url():
-    assert "Astro" in detect_keywords("New framework released", "https://astro.build/blog/astro-4")
+# --- Symbols: C++, C# and F# end in a non-word character ---
+
+def test_detect_cpp_before_space_gives_cpp():
+    assert detect_keywords("C++ is great") == ["C++"]
+
+
+def test_detect_cpp_with_standard_version_gives_cpp():
+    assert detect_keywords("Reflection for C++26") == ["C++"]
+
+
+def test_detect_csharp_in_title_gives_csharp():
+    assert detect_keywords("C# for games") == ["C#"]
+
+
+def test_detect_fsharp_in_title_gives_fsharp():
+    assert detect_keywords("F# in production") == ["F#"]
+
+
+# --- Case: a keyword spelled with a capital keeps its first letter's case ---
+
+def test_detect_go_not_matched_lowercase_go_wrong():
+    assert "Go" not in detect_keywords("What could go wrong")
+
+
+def test_detect_react_not_matched_lowercase_verb():
+    assert "React" not in detect_keywords("How to react to feedback")
+
+
+def test_detect_react_not_matched_react_agent_pattern():
+    assert "React" not in detect_keywords("A 300 LoC ReAct loop")
+
+
+def test_detect_lora_not_matched_lora_radio():
+    assert "LoRA" not in detect_keywords("Offline LoRa mesh")
+
+
+def test_detect_neon_not_matched_arm_neon():
+    assert "Neon" not in detect_keywords("Checking whether an ARM NEON register is zero")
+
+
+def test_detect_solid_not_matched_solid_principles():
+    assert "Solid" not in detect_keywords("The SOLID Principles illustrated using Clojure code examples [video]")
+
+
+def test_detect_jax_other_capitalisation_gives_jax():
+    assert detect_keywords("Getting started with Jax") == ["JAX"]
+
+
+def test_detect_gitlab_other_capitalisation_gives_gitlab():
+    assert detect_keywords("Gitlab 18.4 released") == ["GitLab"]
+
+
+def test_detect_lowercase_keyword_capitalised_gives_keyword():
+    assert detect_keywords("Uv: Unified Python Packaging") == ["Python", "uv"]
+
+
+def test_detect_r_not_matched_at_end_of_title():
+    assert "R" not in detect_keywords("Frozen 2 should be Rated R")
+
+
+# --- Title Case phrases that name something else, each seen in 10 or more stories ---
+
+@pytest.mark.parametrize("title, keyword", [
+    ("Pokémon Go Death Tracker", "Go"),
+    ("Lenovo Officially Announces the Legion Go S Handheld with SteamOS", "Go"),
+    ("When to Let Go of a Dream (2011)", "Go"),
+    ("The Tao Te Ching: The Ancient Case for Letting Go", "Go"),
+    ("If You Could Go Faster Than Light, Time Wouldn't Run Backward at All", "Go"),
+    ("OpenAI CTO: 'Some Creative Jobs Will Go Away'", "Go"),
+    ("How Far Would You Go to Learn from Werner Herzog?", "Go"),
+    ("I Tried to Be the Government. It Did Not Go Well", "Go"),
+    ("Theory vs. Practice: Why Technical Interviews Go Wrong", "Go"),
+    ("Elroy Air to Go Public", "Go"),
+    ("To Get Good, Go After the Metagame", "Go"),
+    ("AMD GPUs Go Brrr", "Go"),
+    ("Iconiq, Go-To Wealth Adviser for Tech's Elite, Is Putting Billions into AI", "Go"),
+    ("How Big Is Taylor Swift?", "Swift"),
+    ("Jonathan Swift, Microfinance Pioneer", "Swift"),
+    ("The Cursor Developer Habits Report Spring 2026", "Spring"),
+    ("Unitree Robot Dance at Spring Festival [video]", "Spring"),
+    ("A Crystal Ball for Evolution", "Crystal"),
+    ("How London's Crystal Palace was built quickly (2024)", "Crystal"),
+    ("Franz Kafka was a great procrastinator (2013)", "Kafka"),
+    ("eBay to Stop Taking American Express Cards After Fee Dispute", "Express"),
+    ("PCI Express 7.0 official specifications released", "Express"),
+    ("Solid State Batteries Are Closer Than You Think [video]", "Solid"),
+    ("Fedora Asahi Remix 41 is now available", "Remix"),
+    ("Claude Shannon's randomness-guessing machine", "Claude"),
+    ("Five Years of the Gemini Protocol", "Gemini"),
+    ("What's new in Gemini 4 Neon", "Neon"),
+    ("UV chip kills bacteria and preserves food", "uv"),
+])
+def test_detect_phrase_naming_something_else_not_matched(title, keyword):
+    assert keyword not in detect_keywords(title)
+
+
+def test_detect_guarded_phrase_other_keyword_kept():
+    assert detect_keywords("What's new in Gemini 4 Neon") == ["Gemini"]
+
+
+# --- Taxonomy: AI model makers are listed once, under AI/ML ---
+
+@pytest.mark.parametrize("keyword", ["Mistral", "Hugging Face"])
+def test_category_ai_model_maker_is_ai_ml(keyword):
+    assert KEYWORD_TO_CATEGORY[keyword] == "AI/ML"
 
 
 # --- Multiple keywords ---
@@ -106,11 +210,6 @@ def test_detect_returns_deduplicated_list():
 
 def test_detect_empty_title_returns_empty():
     assert detect_keywords("") == []
-
-
-def test_detect_none_url_handled_gracefully():
-    result = detect_keywords("Python tips and tricks", None)
-    assert "Python" in result
 
 
 def test_detect_unrelated_title_returns_empty():

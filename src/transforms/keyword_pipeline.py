@@ -13,7 +13,7 @@ BATCH_SIZE = 10_000
 def run_keyword_pipeline(db: DuckDBStore) -> int:
     """Detect keywords for all unprocessed stories. Returns total hits written."""
     unprocessed = db.conn.execute("""
-        SELECT rs.story_id, rs.title, rs.url, rs.score, rs.created_at
+        SELECT rs.story_id, rs.title, rs.score, rs.created_at
         FROM raw_stories rs
         WHERE rs.story_id NOT IN (SELECT DISTINCT story_id FROM keyword_events)
         ORDER BY rs.story_id
@@ -22,8 +22,8 @@ def run_keyword_pipeline(db: DuckDBStore) -> int:
     total_hits = 0
     batch: list[tuple] = []
 
-    for story_id, title, url, score, created_at in unprocessed:
-        keywords = detect_keywords(title, url)
+    for story_id, title, score, created_at in unprocessed:
+        keywords = detect_keywords(title)
         for kw in keywords:
             category = KEYWORD_TO_CATEGORY.get(kw, "Unknown")
             batch.append((story_id, kw, category, score, created_at))
