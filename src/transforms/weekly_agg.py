@@ -11,7 +11,7 @@ def run_weekly_aggregation(db: DuckDBStore, iso_week: str) -> int:
     Compute weekly aggregates for the given ISO week and upsert into weekly_mentions.
     Returns number of rows written.
     """
-    db._conn.execute("""
+    db.conn.execute("""
         INSERT OR REPLACE INTO weekly_mentions
             (keyword, iso_week, mention_count, weighted_score, avg_comments)
         SELECT
@@ -26,7 +26,7 @@ def run_weekly_aggregation(db: DuckDBStore, iso_week: str) -> int:
         GROUP BY ke.keyword, iso_week
     """, [iso_week])
 
-    count = db._conn.execute(
+    count = db.conn.execute(
         "SELECT COUNT(*) FROM weekly_mentions WHERE iso_week = ?", [iso_week]
     ).fetchone()[0]
     log.info("weekly_agg: week=%s rows=%d", iso_week, count)
@@ -35,7 +35,7 @@ def run_weekly_aggregation(db: DuckDBStore, iso_week: str) -> int:
 
 def run_weekly_aggregation_all(db: DuckDBStore) -> int:
     """Recompute aggregates for all weeks present in keyword_events."""
-    weeks = db._conn.execute("""
+    weeks = db.conn.execute("""
         SELECT DISTINCT strftime(rs.created_at, '%Y-W%W')
         FROM keyword_events ke
         JOIN raw_stories rs USING (story_id)

@@ -22,13 +22,13 @@ def compute_velocity(db: DuckDBStore, iso_week: str) -> int:
 
     Writes results to keyword_velocity. Returns rows written.
     """
-    keywords = db._conn.execute(
+    keywords = db.conn.execute(
         "SELECT DISTINCT keyword FROM weekly_mentions WHERE iso_week = ?", [iso_week]
     ).fetchall()
 
     rows_written = 0
     for (keyword,) in keywords:
-        history = db._conn.execute("""
+        history = db.conn.execute("""
             SELECT iso_week, hype_score
             FROM weekly_mentions
             WHERE keyword = ? AND hype_score IS NOT NULL
@@ -76,7 +76,7 @@ def compute_velocity(db: DuckDBStore, iso_week: str) -> int:
         is_trending = bool(z_score > Z_THRESHOLD)
         is_crashing = bool(z_score < -Z_THRESHOLD)
 
-        db._conn.execute("""
+        db.conn.execute("""
             INSERT OR REPLACE INTO keyword_velocity
                 (keyword, iso_week, velocity, rolling_avg, z_score, is_trending, is_crashing)
             VALUES (?, ?, ?, ?, ?, ?, ?)

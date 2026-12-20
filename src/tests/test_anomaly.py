@@ -13,7 +13,7 @@ def db():
 
 
 def _seed_weekly_mention(db, keyword: str, iso_week: str, hype_score: float) -> None:
-    db._conn.execute(
+    db.conn.execute(
         """INSERT OR REPLACE INTO weekly_mentions
            (keyword, iso_week, mention_count, weighted_score, avg_comments, hype_score)
            VALUES (?, ?, 10, 50.0, 5.0, ?)""",
@@ -42,7 +42,7 @@ def test_spike_triggers_is_trending(db):
 
     compute_velocity(db, weeks[12])
 
-    row = db._conn.execute(
+    row = db.conn.execute(
         "SELECT z_score, is_trending FROM keyword_velocity WHERE keyword='Rust' AND iso_week=?",
         [weeks[12]],
     ).fetchone()
@@ -60,7 +60,7 @@ def test_crash_triggers_is_crashing(db):
 
     compute_velocity(db, weeks[12])
 
-    row = db._conn.execute(
+    row = db.conn.execute(
         "SELECT z_score, is_crashing FROM keyword_velocity WHERE keyword='Python' AND iso_week=?",
         [weeks[12]],
     ).fetchone()
@@ -77,7 +77,7 @@ def test_stable_week_not_flagged(db):
 
     compute_velocity(db, weeks[12])
 
-    row = db._conn.execute(
+    row = db.conn.execute(
         "SELECT is_trending, is_crashing FROM keyword_velocity WHERE keyword='Docker' AND iso_week=?",
         [weeks[12]],
     ).fetchone()
@@ -94,7 +94,7 @@ def test_velocity_positive_on_increase(db):
 
     compute_velocity(db, weeks[2])
 
-    row = db._conn.execute(
+    row = db.conn.execute(
         "SELECT velocity FROM keyword_velocity WHERE keyword='Go' AND iso_week=?",
         [weeks[2]],
     ).fetchone()
@@ -110,7 +110,7 @@ def test_velocity_negative_on_decrease(db):
 
     compute_velocity(db, weeks[2])
 
-    row = db._conn.execute(
+    row = db.conn.execute(
         "SELECT velocity FROM keyword_velocity WHERE keyword='TypeScript' AND iso_week=?",
         [weeks[2]],
     ).fetchone()
@@ -122,7 +122,7 @@ def test_first_week_velocity_is_zero(db):
     _seed_weekly_mention(db, "Zig", "2024-W01", 30.0)
     compute_velocity(db, "2024-W01")
 
-    row = db._conn.execute(
+    row = db.conn.execute(
         "SELECT velocity FROM keyword_velocity WHERE keyword='Zig' AND iso_week='2024-W01'"
     ).fetchone()
     assert row is not None
@@ -140,11 +140,11 @@ def test_is_trending_false_for_non_spiked_keywords(db):
 
     compute_velocity(db, weeks[12])
 
-    rust_row = db._conn.execute(
+    rust_row = db.conn.execute(
         "SELECT is_trending FROM keyword_velocity WHERE keyword='Rust' AND iso_week=?",
         [weeks[12]],
     ).fetchone()
-    python_row = db._conn.execute(
+    python_row = db.conn.execute(
         "SELECT is_trending FROM keyword_velocity WHERE keyword='Python' AND iso_week=?",
         [weeks[12]],
     ).fetchone()

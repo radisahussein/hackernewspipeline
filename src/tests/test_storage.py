@@ -31,7 +31,7 @@ def _story(
 
 
 def _rows(db: DuckDBStore) -> list[tuple]:
-    return db._conn.execute("SELECT * FROM raw_stories ORDER BY story_id").fetchall()
+    return db.conn.execute("SELECT * FROM raw_stories ORDER BY story_id").fetchall()
 
 
 @pytest.fixture(params=["America/New_York", "Asia/Tokyo"])
@@ -44,7 +44,7 @@ def local_tz(request, monkeypatch):
 
 
 def test_init_schema_creates_tables(db):
-    tables = db._conn.execute(
+    tables = db.conn.execute(
         "SELECT table_name FROM information_schema.tables WHERE table_schema='main'"
     ).fetchall()
     table_names = {row[0] for row in tables}
@@ -70,7 +70,7 @@ def test_upsert_stories_empty_list_returns_zero(db):
 def test_upsert_stories_existing_story_refreshes_points_and_comments_only(db):
     db.upsert_stories([_story(1, title="Original", score=3, num_comments=0)])
     db.upsert_stories([_story(1, title="Edited", score=250, num_comments=90, created_at="2025-01-01T00:00:00Z")])
-    row = db._conn.execute("SELECT title, score, num_comments, created_at::VARCHAR FROM raw_stories").fetchone()
+    row = db.conn.execute("SELECT title, score, num_comments, created_at::VARCHAR FROM raw_stories").fetchone()
     assert row == ("Original", 250, 90, "2024-01-15 10:00:00")
 
 
@@ -90,7 +90,7 @@ def test_upsert_stories_same_batch_twice_gives_identical_table(db):
 
 def test_upsert_stories_duplicate_story_id_in_batch_keeps_last_copy(db):
     db.upsert_stories([_story(1, score=5), _story(1, score=6)])
-    assert db._conn.execute("SELECT score FROM raw_stories").fetchall() == [(6,)]
+    assert db.conn.execute("SELECT score FROM raw_stories").fetchall() == [(6,)]
 
 
 def test_fetch_start_ts_old_story_is_its_utc_epoch_in_any_local_zone(db, local_tz):
@@ -110,7 +110,7 @@ def test_row_count_returns_correct_count(db):
 
 def test_upsert_stories_sets_fetched_at(db):
     db.upsert_stories([_story(1)])
-    row = db._conn.execute("SELECT fetched_at FROM raw_stories WHERE story_id=1").fetchone()
+    row = db.conn.execute("SELECT fetched_at FROM raw_stories WHERE story_id=1").fetchone()
     assert row[0] is not None
 
 
@@ -118,5 +118,5 @@ def test_upsert_stories_null_score_defaults_to_zero(db):
     story = _story(1)
     story["score"] = None
     db.upsert_stories([story])
-    row = db._conn.execute("SELECT score FROM raw_stories WHERE story_id=1").fetchone()
+    row = db.conn.execute("SELECT score FROM raw_stories WHERE story_id=1").fetchone()
     assert row[0] == 0

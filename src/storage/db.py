@@ -52,16 +52,16 @@ CREATE TABLE IF NOT EXISTS keyword_velocity (
 class DuckDBStore:
     def __init__(self, db_path: str | Path = DEFAULT_DB_PATH):
         self._path = str(db_path)
-        self._conn = duckdb.connect(self._path)
+        self.conn = duckdb.connect(self._path)
         self.init_schema()
 
     def init_schema(self) -> None:
-        self._conn.execute(SCHEMA_SQL)
+        self.conn.execute(SCHEMA_SQL)
 
     def fetch_start_ts(self) -> int:
         """Unix time the next fetch starts from: the newest stored story, or 3 days ago if
         that is earlier, so recent stories get their points and comments refreshed."""
-        return self._conn.execute(
+        return self.conn.execute(
             "SELECT LEAST(epoch(MAX(created_at)), epoch(current_timestamp) - 3 * 86400)::BIGINT"
             " FROM raw_stories"
         ).fetchone()[0]
@@ -76,7 +76,7 @@ class DuckDBStore:
         fetched_at = datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
         before = self.row_count("raw_stories")
         # Updating only changed rows keeps a repeated batch from touching fetched_at.
-        self._conn.execute(
+        self.conn.execute(
             """
             INSERT INTO raw_stories
                 (story_id, title, url, score, num_comments, created_at, fetched_at)
@@ -95,10 +95,10 @@ class DuckDBStore:
         return self.row_count("raw_stories") - before
 
     def row_count(self, table: str) -> int:
-        return self._conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+        return self.conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
 
     def close(self) -> None:
-        self._conn.close()
+        self.conn.close()
 
     def __enter__(self):
         return self

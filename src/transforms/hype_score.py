@@ -22,7 +22,7 @@ def compute_hype_scores(db: DuckDBStore, iso_week: str) -> int:
     for the given week and write composite hype_score (0–100).
     Returns number of rows updated.
     """
-    rows = db._conn.execute("""
+    rows = db.conn.execute("""
         SELECT keyword, mention_count, weighted_score, avg_comments
         FROM weekly_mentions
         WHERE iso_week = ?
@@ -44,7 +44,7 @@ def compute_hype_scores(db: DuckDBStore, iso_week: str) -> int:
     )
 
     for _, row in df.iterrows():
-        db._conn.execute(
+        db.conn.execute(
             "UPDATE weekly_mentions SET hype_score = ? WHERE keyword = ? AND iso_week = ?",
             [round(float(row["hype_score"]), 4), row["keyword"], iso_week],
         )

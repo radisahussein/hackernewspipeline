@@ -156,7 +156,6 @@ keyword_velocity (keyword, iso_week PK, velocity, rolling_avg, z_score, is_trend
 - **12-week rolling window needs 12 weeks of data.** Newly added keywords show `z_score = 0` and never trend for their first 12 weeks in the dataset. The anomaly feed will be empty for any keyword added after backfill.
 
 ### Architecture
-- **`db._conn` is exposed.** Transforms access the raw DuckDB connection directly (`db._conn.execute(...)`) instead of going through `DuckDBStore` methods. This couples the transform layer to the storage implementation and makes it harder to swap backends or test transforms in isolation.
 - **Row-by-row UPDATE in `hype_score.py`.** `compute_hype_scores` iterates over a DataFrame and fires one `UPDATE` per row. On large datasets this is slow. A single bulk `INSERT OR REPLACE` or `UPDATE FROM` would be significantly faster.
 - **No concurrent access guard.** DuckDB in file mode does not support concurrent writers. If the dashboard's read-only connection and the pipeline's write connection overlap, the pipeline will error. There is no lock file, queue, or retry on `database is locked`.
 - **Short-lived backup only.** A single `hn.duckdb` file holds all state. Each daily run keeps the database it downloaded as a workflow artifact for 7 days; there is no longer-term snapshot.

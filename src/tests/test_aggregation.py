@@ -14,14 +14,14 @@ def db():
 
 
 def _insert_story(db, story_id, score, num_comments, iso_week_date="2024-01-15"):
-    db._conn.execute(
+    db.conn.execute(
         "INSERT INTO raw_stories (story_id, title, score, num_comments, created_at) VALUES (?, ?, ?, ?, ?)",
         [story_id, f"Story {story_id}", score, num_comments, f"{iso_week_date} 10:00:00"],
     )
 
 
 def _insert_keyword_event(db, story_id, keyword, score, iso_week_date="2024-01-15"):
-    db._conn.execute(
+    db.conn.execute(
         "INSERT INTO keyword_events (story_id, keyword, category, score, created_at) VALUES (?, ?, ?, ?, ?)",
         [story_id, keyword, "Languages", score, f"{iso_week_date} 10:00:00"],
     )
@@ -38,7 +38,7 @@ def test_weekly_agg_correct_mention_count(db):
 
     run_weekly_aggregation(db, ISO_WEEK)
 
-    row = db._conn.execute(
+    row = db.conn.execute(
         "SELECT mention_count FROM weekly_mentions WHERE keyword='Rust' AND iso_week=?",
         [ISO_WEEK],
     ).fetchone()
@@ -54,7 +54,7 @@ def test_weekly_agg_correct_weighted_score(db):
 
     run_weekly_aggregation(db, ISO_WEEK)
 
-    row = db._conn.execute(
+    row = db.conn.execute(
         "SELECT weighted_score FROM weekly_mentions WHERE keyword='Rust' AND iso_week=?",
         [ISO_WEEK],
     ).fetchone()
@@ -70,7 +70,7 @@ def test_weekly_agg_correct_avg_comments(db):
 
     run_weekly_aggregation(db, ISO_WEEK)
 
-    row = db._conn.execute(
+    row = db.conn.execute(
         "SELECT avg_comments FROM weekly_mentions WHERE keyword='Python' AND iso_week=?",
         [ISO_WEEK],
     ).fetchone()
@@ -85,7 +85,7 @@ def test_weekly_agg_multiple_keywords(db):
 
     run_weekly_aggregation(db, ISO_WEEK)
 
-    rows = db._conn.execute(
+    rows = db.conn.execute(
         "SELECT keyword FROM weekly_mentions WHERE iso_week=? ORDER BY keyword",
         [ISO_WEEK],
     ).fetchall()
@@ -109,7 +109,7 @@ def test_hype_score_within_0_100_range(db):
     run_weekly_aggregation(db, ISO_WEEK)
     compute_hype_scores(db, ISO_WEEK)
 
-    rows = db._conn.execute(
+    rows = db.conn.execute(
         "SELECT keyword, hype_score FROM weekly_mentions WHERE iso_week=?", [ISO_WEEK]
     ).fetchall()
     assert len(rows) >= 3
@@ -130,10 +130,10 @@ def test_hype_score_highest_for_most_mentioned(db):
     run_weekly_aggregation(db, ISO_WEEK)
     compute_hype_scores(db, ISO_WEEK)
 
-    python_score = db._conn.execute(
+    python_score = db.conn.execute(
         "SELECT hype_score FROM weekly_mentions WHERE keyword='Python' AND iso_week=?", [ISO_WEEK]
     ).fetchone()[0]
-    go_score = db._conn.execute(
+    go_score = db.conn.execute(
         "SELECT hype_score FROM weekly_mentions WHERE keyword='Go' AND iso_week=?", [ISO_WEEK]
     ).fetchone()[0]
     assert python_score > go_score

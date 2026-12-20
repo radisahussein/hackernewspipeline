@@ -21,7 +21,7 @@ def patch_db_path(tmp_path, monkeypatch):
     import dashboard.app as app_mod
     monkeypatch.setattr(app_mod, "DB_PATH", ":memory:")
     # Monkey-patch _connect to return the in-memory connection
-    monkeypatch.setattr(app_mod, "_connect", lambda: _store._conn)
+    monkeypatch.setattr(app_mod, "_connect", lambda: _store.conn)
     yield _store
     _store.close()
 
@@ -30,28 +30,28 @@ def _populate_test_data(db: DuckDBStore) -> None:
     ISO_WEEK = "2024-W03"
     # Insert 5 stories
     for i in range(1, 6):
-        db._conn.execute(
+        db.conn.execute(
             "INSERT INTO raw_stories (story_id, title, score, num_comments, created_at) VALUES (?, ?, ?, ?, ?)",
             [i, f"Story about Rust {i}", 100 * i, 10 * i, "2024-01-15 10:00:00"],
         )
-        db._conn.execute(
+        db.conn.execute(
             "INSERT INTO keyword_events (story_id, keyword, category, score, created_at) VALUES (?, ?, ?, ?, ?)",
             [i, "Rust", "Languages", 100 * i, "2024-01-15 10:00:00"],
         )
 
-    db._conn.execute(
+    db.conn.execute(
         "INSERT OR REPLACE INTO weekly_mentions (keyword, iso_week, mention_count, weighted_score, avg_comments, hype_score) VALUES (?, ?, ?, ?, ?, ?)",
         ["Rust", ISO_WEEK, 5, 300.0, 30.0, 75.0],
     )
-    db._conn.execute(
+    db.conn.execute(
         "INSERT OR REPLACE INTO weekly_mentions (keyword, iso_week, mention_count, weighted_score, avg_comments, hype_score) VALUES (?, ?, ?, ?, ?, ?)",
         ["Python", ISO_WEEK, 3, 150.0, 15.0, 45.0],
     )
-    db._conn.execute(
+    db.conn.execute(
         "INSERT OR REPLACE INTO keyword_velocity (keyword, iso_week, velocity, rolling_avg, z_score, is_trending, is_crashing) VALUES (?, ?, ?, ?, ?, ?, ?)",
         ["Rust", ISO_WEEK, 25.0, 60.0, 2.5, True, False],
     )
-    db._conn.execute(
+    db.conn.execute(
         "INSERT OR REPLACE INTO keyword_velocity (keyword, iso_week, velocity, rolling_avg, z_score, is_trending, is_crashing) VALUES (?, ?, ?, ?, ?, ?, ?)",
         ["Python", ISO_WEEK, -5.0, 50.0, -0.3, False, False],
     )

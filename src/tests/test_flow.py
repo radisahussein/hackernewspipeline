@@ -6,7 +6,7 @@ from pipeline.flow import run_quality_checks
 
 @pytest.fixture
 def db_with_one_story(in_memory_db):
-    in_memory_db._conn.execute("INSERT INTO raw_stories (story_id, title, created_at) VALUES (1, 'A', now())")
+    in_memory_db.conn.execute("INSERT INTO raw_stories (story_id, title, created_at) VALUES (1, 'A', now())")
     return in_memory_db
 
 

@@ -87,7 +87,7 @@ def run_quality_checks(db: DuckDBStore, start_rows: int, new_stories_count: int)
     if keyword_events_count == 0:
         raise ValueError("Quality check FAILED: keyword_events is empty — detector produced zero hits")
 
-    max_created_at = db._conn.execute(
+    max_created_at = db.conn.execute(
         "SELECT MAX(created_at) FROM raw_stories"
     ).fetchone()[0]
     if max_created_at is not None:

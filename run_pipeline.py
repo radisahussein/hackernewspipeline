@@ -20,7 +20,7 @@ count = db.row_count("weekly_mentions")
 print(f"  weekly_mentions rows: {count}")
 
 print("Step 3 — hype scores + velocity...")
-weeks = [r[0] for r in db._conn.execute(
+weeks = [r[0] for r in db.conn.execute(
     "SELECT DISTINCT iso_week FROM weekly_mentions ORDER BY iso_week"
 ).fetchall()]
 print(f"  processing {len(weeks)} weeks...")
@@ -34,7 +34,7 @@ for table in ("keyword_events", "weekly_mentions", "keyword_velocity"):
     print(f"  {table}: {db.row_count(table)}")
 
 print("\nTop trending this week:")
-rows = db._conn.execute(
+rows = db.conn.execute(
     "SELECT keyword, z_score FROM keyword_velocity WHERE is_trending=true ORDER BY z_score DESC LIMIT 10"
 ).fetchall()
 for kw, z in rows:
