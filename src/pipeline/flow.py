@@ -1,5 +1,7 @@
 """Prefect daily pipeline: fetch → detect → aggregate → score → anomaly → quality check."""
+import argparse
 import asyncio
+import calendar
 import datetime
 import logging
 import sys
@@ -28,12 +30,12 @@ def _current_and_prev_iso_weeks() -> list[str]:
 
 
 @task(retries=3, retry_delay_seconds=60, cache_policy=NO_CACHE)
-async def fetch_new_stories(db: DuckDBStore) -> int:
+async def fetch_new_stories(db: DuckDBStore, start_ts: int) -> int:
     logger = get_run_logger()
-    since_ts = db.fetch_start_ts()
-    stories = await fetch_stories(since_ts=since_ts)
+    stories = await fetch_stories(start_ts)
     inserted = db.upsert_stories(stories)
-    logger.info("Fetched %d new stories", inserted)
+    logger.info("Fetched %d stories since %s, %d new",
+                len(stories), datetime.datetime.fromtimestamp(start_ts, datetime.UTC), inserted)
     return inserted
 
 
@@ -99,10 +101,11 @@ def run_quality_checks(db: DuckDBStore, new_stories_count: int) -> None:
 
 
 @flow(name="hn-tech-radar-daily", log_prints=True)
-async def daily_pipeline() -> None:
+async def daily_pipeline(start_date: datetime.date | None = None) -> None:
     db = DuckDBStore()
+    start_ts = calendar.timegm(start_date.timetuple()) if start_date else db.fetch_start_ts()
 
-    new_count = await fetch_new_stories(db)
+    new_count = await fetch_new_stories(db, start_ts)
     run_keyword_detection(db)
     recompute_weekly_aggregates(db)
     update_hype_scores(db)
@@ -113,4 +116,7 @@ async def daily_pipeline() -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(daily_pipeline())
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--start", type=datetime.date.fromisoformat,
+                        help="refetch every story created since this UTC date (YYYY-MM-DD)")
+    asyncio.run(daily_pipeline(parser.parse_args().start))

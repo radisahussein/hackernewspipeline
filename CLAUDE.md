@@ -54,7 +54,7 @@ Write the smallest change that solves the problem.
 Write tests before or immediately after implementing. Never skip.
 
 Test locations:
-- `src/tests/test_client.py` — HN API client, pagination, retry
+- `src/tests/test_client.py` — HN API client, fetch windows, cap split, retry
 - `src/tests/test_storage.py` — DuckDBStore upsert and fetch start time
 - `src/tests/test_detector.py` — keyword detection, false positive cases
 - `src/tests/test_aggregation.py` — weekly rollup SQL correctness
@@ -169,9 +169,7 @@ e2e_data_pipeline/
 ├── hn.duckdb              # committed via Git LFS after backfill
 └── src/
     ├── ingestion/
-    │   ├── client.py      # HNClient — fetch_stories()
-    │   ├── backfill.py    # one-time 2-year historical load
-    │   └── incremental.py # daily delta fetch
+    │   └── client.py      # fetch_stories() — windowed fetch from a start time to now
     ├── storage/
     │   └── db.py          # DuckDBStore — schema, insert, query helpers
     ├── transforms/
@@ -236,4 +234,4 @@ pytest-asyncio = { optional = true }
 
 Run tests: `uv run pytest src/tests/ -v`
 Run dashboard: `uv run streamlit run src/dashboard/app.py`
-Run backfill: `uv run python src/ingestion/backfill.py`
+Refetch every story since a date: `uv run python src/pipeline/flow.py --start 2024-05-18`

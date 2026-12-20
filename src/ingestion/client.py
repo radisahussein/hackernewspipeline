@@ -6,23 +6,16 @@ import httpx
 
 BASE_URL = "https://hn.algolia.com/api/v1/search_by_date"
 MAX_RETRIES = 3
+WINDOW_SECONDS = 6 * 3600
+# Algolia serves at most 1,000 hits per query; a window below that fits in one page of 1,000.
+HIT_CAP = 1000
 
 
-async def _fetch_page(
-    client: httpx.AsyncClient,
-    since_ts: int,
-    page: int,
-    page_size: int,
-    until_ts: int | None = None,
-) -> dict[str, Any]:
-    numeric_filters = f"created_at_i>{since_ts}"
-    if until_ts is not None:
-        numeric_filters += f",created_at_i<{until_ts}"
+async def _fetch_page(client: httpx.AsyncClient, start_ts: int, end_ts: int) -> dict[str, Any]:
     params = {
         "tags": "story",
-        "numericFilters": numeric_filters,
-        "hitsPerPage": page_size,
-        "page": page,
+        "numericFilters": f"created_at_i>={start_ts},created_at_i<{end_ts}",
+        "hitsPerPage": HIT_CAP,
     }
     delay = 1.0
     for attempt in range(MAX_RETRIES):
@@ -54,49 +47,25 @@ def _parse_story(hit: dict[str, Any]) -> dict[str, Any] | None:
         "score": hit.get("points") or 0,
         "num_comments": hit.get("num_comments") or 0,
         "created_at": hit.get("created_at"),
-        "fetched_at": None,
     }
 
 
-async def fetch_stories_with_count(
-    since_ts: int,
-    until_ts: int | None = None,
-    page_size: int = 1000,
-) -> tuple[list[dict[str, Any]], int]:
-    """Fetch stories in (since_ts, until_ts]. Returns (stories, nb_hits).
+async def _fetch_window(client: httpx.AsyncClient, start_ts: int, end_ts: int) -> list[dict[str, Any]]:
+    data = await _fetch_page(client, start_ts, end_ts)
+    if data.get("nbHits", 0) >= HIT_CAP:
+        mid = (start_ts + end_ts) // 2
+        return await _fetch_window(client, start_ts, mid) + await _fetch_window(client, mid, end_ts)
+    return [story for hit in data.get("hits", []) if (story := _parse_story(hit))]
 
-    nb_hits is the total Algolia hit count for the window (capped at 1000 by API).
-    Caller should warn if nb_hits >= 1000 (indicates possible truncation).
+
+async def fetch_stories(start_ts: int, end_ts: int | None = None) -> list[dict[str, Any]]:
+    """Fetch stories created in [start_ts, end_ts), default now, in UTC windows of 6 hours or less.
+
+    A window that reaches Algolia's hit cap is halved until every half fits, so no story is cut off.
     """
+    end_ts = end_ts or int(time.time())
     stories: list[dict[str, Any]] = []
-    nb_hits = 0
-
     async with httpx.AsyncClient() as client:
-        page = 0
-        while True:
-            data = await _fetch_page(client, since_ts, page, page_size, until_ts)
-            hits = data.get("hits", [])
-            nb_pages = data.get("nbPages", 1)
-            if page == 0:
-                nb_hits = data.get("nbHits", len(hits))
-
-            for hit in hits:
-                story = _parse_story(hit)
-                if story is not None:
-                    stories.append(story)
-
-            page += 1
-            if page >= nb_pages or not hits:
-                break
-
-    return stories, nb_hits
-
-
-async def fetch_stories(
-    since_ts: int,
-    until_ts: int | None = None,
-    page_size: int = 1000,
-) -> list[dict[str, Any]]:
-    """Fetch stories in (since_ts, until_ts]. Convenience wrapper."""
-    stories, _ = await fetch_stories_with_count(since_ts, until_ts, page_size)
+        for window_start in range(start_ts, end_ts, WINDOW_SECONDS):
+            stories += await _fetch_window(client, window_start, min(window_start + WINDOW_SECONDS, end_ts))
     return stories

@@ -76,8 +76,8 @@ With a 12-week rolling window, `|z| > 2` means the keyword moved more than 2 sta
 # Install
 uv sync
 
-# Run backfill (one-time, ~5 min for 2 years)
-uv run python src/ingestion/backfill.py
+# Fetch every story since a date (one-time) and run the daily pipeline
+uv run python src/pipeline/flow.py --start 2024-05-18
 
 # Run keyword detection + aggregation on backfilled data
 uv run python -c "
@@ -104,9 +104,7 @@ uv run pytest src/tests/ -v
 ```
 src/
 ├── ingestion/
-│   ├── client.py          # HNClient — async fetch with pagination + retry
-│   ├── backfill.py        # One-time 2-year historical load
-│   └── incremental.py     # Daily delta fetch
+│   └── client.py          # Windowed async fetch, split at Algolia's hit cap, with retry
 ├── storage/
 │   └── db.py              # DuckDBStore — 4-table schema, idempotent upsert
 ├── transforms/
@@ -174,7 +172,6 @@ keyword_velocity (keyword, iso_week PK, velocity, rolling_avg, z_score, is_trend
 | Wire TF-IDF into daily pipeline | `flow.py` | Add `discover_emerging_terms(db, week)` as a `@task` after `update_velocity` |
 | Bulk UPDATE in hype score | `hype_score.py` | Replace per-row UPDATE loop with a single `INSERT OR REPLACE` from a temp table |
 | Data freshness indicator | `dashboard/app.py` | Show "last updated: X hours ago" in the sidebar using `MAX(fetched_at)` |
-| Auto-subdivide backfill windows | `backfill.py` | When `nb_hits >= 1000`, halve the window and retry automatically |
 | `emerging_terms` in `SCHEMA_SQL` | `db.py` | Move table creation out of `tfidf_discovery.py` into the shared schema init |
 | `startup.sh` called from app.py | `dashboard/app.py` | Add `subprocess.run(["bash", "startup.sh"])` guard before first DB connect |
 

@@ -1,5 +1,5 @@
 """Tests for HNClient — all HTTP mocked, never hits real API."""
-import json
+import re
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -8,10 +8,10 @@ import pytest
 from ingestion.client import fetch_stories, _parse_story
 
 
-def _make_response(hits: list, nb_pages: int = 1, status: int = 200) -> MagicMock:
+def _make_response(hits: list, nb_hits: int | None = None, status: int = 200) -> MagicMock:
     resp = MagicMock(spec=httpx.Response)
     resp.status_code = status
-    resp.json.return_value = {"hits": hits, "nbPages": nb_pages}
+    resp.json.return_value = {"hits": hits, "nbHits": len(hits) if nb_hits is None else nb_hits}
     resp.raise_for_status = MagicMock()
     if status >= 400:
         resp.raise_for_status.side_effect = httpx.HTTPStatusError(
@@ -78,107 +78,65 @@ def test_parse_story_null_score_defaults_to_zero():
 
 # --- fetch_stories integration tests (mocked HTTP) ---
 
-@pytest.mark.asyncio
-async def test_fetch_stories_single_page_returns_stories():
-    hits = [_make_hit(object_id=str(i), title=f"Story {i}") for i in range(3)]
-    mock_resp = _make_response(hits, nb_pages=1)
-
+@pytest.fixture
+def mock_get():
     with patch("httpx.AsyncClient") as mock_client_cls:
         mock_client = AsyncMock()
         mock_client_cls.return_value.__aenter__.return_value = mock_client
-        mock_client.get.return_value = mock_resp
-
-        result = await fetch_stories(since_ts=0)
-
-    assert len(result) == 3
-    assert result[0]["story_id"] == 0
-    assert result[2]["story_id"] == 2
+        yield mock_client.get
 
 
-@pytest.mark.asyncio
-async def test_fetch_stories_paginates_until_nb_pages_exhausted():
-    page1_hits = [_make_hit(object_id="1", title="P1")]
-    page2_hits = [_make_hit(object_id="2", title="P2")]
-
-    resp1 = _make_response(page1_hits, nb_pages=2)
-    resp2 = _make_response(page2_hits, nb_pages=2)
-
-    with patch("httpx.AsyncClient") as mock_client_cls:
-        mock_client = AsyncMock()
-        mock_client_cls.return_value.__aenter__.return_value = mock_client
-        mock_client.get.side_effect = [resp1, resp2]
-
-        result = await fetch_stories(since_ts=0)
-
-    assert len(result) == 2
-    assert mock_client.get.call_count == 2
-
-
-@pytest.mark.asyncio
-async def test_fetch_stories_retries_on_429():
-    hits = [_make_hit()]
-    throttled = _make_response([], status=429)
-    ok_resp = _make_response(hits, nb_pages=1)
-
-    with patch("httpx.AsyncClient") as mock_client_cls:
-        mock_client = AsyncMock()
-        mock_client_cls.return_value.__aenter__.return_value = mock_client
-        mock_client.get.side_effect = [throttled, ok_resp]
-
-        with patch("asyncio.sleep", new_callable=AsyncMock):
-            result = await fetch_stories(since_ts=0)
-
-    assert len(result) == 1
-    assert mock_client.get.call_count == 2
-
-
-@pytest.mark.asyncio
-async def test_fetch_stories_stops_on_empty_hits():
-    resp = _make_response([], nb_pages=5)
-
-    with patch("httpx.AsyncClient") as mock_client_cls:
-        mock_client = AsyncMock()
-        mock_client_cls.return_value.__aenter__.return_value = mock_client
-        mock_client.get.return_value = resp
-
-        result = await fetch_stories(since_ts=0)
-
-    assert result == []
-    assert mock_client.get.call_count == 1
-
-
-@pytest.mark.asyncio
-async def test_fetch_stories_skips_hits_with_missing_title():
-    hits = [
-        _make_hit(object_id="1", title="Valid story"),
-        {**_make_hit(object_id="2"), "title": None},
+def _requested_windows(mock_get) -> list[tuple[int, int]]:
+    """(start, end) of each request, read from its half-open created_at_i filter."""
+    filters = [call.kwargs["params"]["numericFilters"] for call in mock_get.call_args_list]
+    return [
+        tuple(map(int, re.fullmatch(r"created_at_i>=(\d+),created_at_i<(\d+)", f).groups()))
+        for f in filters
     ]
-    mock_resp = _make_response(hits, nb_pages=1)
 
-    with patch("httpx.AsyncClient") as mock_client_cls:
-        mock_client = AsyncMock()
-        mock_client_cls.return_value.__aenter__.return_value = mock_client
-        mock_client.get.return_value = mock_resp
 
-        result = await fetch_stories(since_ts=0)
+async def test_fetch_stories_single_window_returns_stories(mock_get):
+    mock_get.return_value = _make_response([_make_hit(object_id=str(i)) for i in range(3)])
+    result = await fetch_stories(0, 3600)
+    assert [s["story_id"] for s in result] == [0, 1, 2]
 
+
+async def test_fetch_stories_retries_on_429(mock_get):
+    mock_get.side_effect = [_make_response([], status=429), _make_response([_make_hit()])]
+    with patch("asyncio.sleep", new_callable=AsyncMock):
+        result = await fetch_stories(0, 3600)
     assert len(result) == 1
-    assert result[0]["story_id"] == 1
 
 
-@pytest.mark.asyncio
-async def test_fetch_stories_until_ts_included_in_request():
-    hits = [_make_hit()]
-    mock_resp = _make_response(hits, nb_pages=1)
+async def test_fetch_stories_skips_hits_with_missing_title(mock_get):
+    hits = [_make_hit(object_id="1", title="Valid story"), {**_make_hit(object_id="2"), "title": None}]
+    mock_get.return_value = _make_response(hits)
+    result = await fetch_stories(0, 3600)
+    assert [s["story_id"] for s in result] == [1]
 
-    with patch("httpx.AsyncClient") as mock_client_cls:
-        mock_client = AsyncMock()
-        mock_client_cls.return_value.__aenter__.return_value = mock_client
-        mock_client.get.return_value = mock_resp
 
-        await fetch_stories(since_ts=1000, until_ts=2000)
+async def test_fetch_stories_windows_share_boundaries_up_to_now(mock_get):
+    mock_get.return_value = _make_response([])
+    with patch("ingestion.client.time.time", return_value=15 * 3600):
+        await fetch_stories(0)
+    assert _requested_windows(mock_get) == [(0, 21600), (21600, 43200), (43200, 54000)]
 
-    call_kwargs = mock_client.get.call_args
-    params = call_kwargs[1]["params"]
-    assert "2000" in params["numericFilters"]
-    assert "1000" in params["numericFilters"]
+
+async def test_fetch_stories_capped_window_is_split_into_halves(mock_get):
+    mock_get.side_effect = [
+        _make_response([_make_hit(object_id="99")], nb_hits=1000),
+        _make_response([_make_hit(object_id="1")]),
+        _make_response([_make_hit(object_id="2")]),
+    ]
+    await fetch_stories(0, 3600)
+    assert _requested_windows(mock_get) == [(0, 3600), (0, 1800), (1800, 3600)]
+
+
+async def test_fetch_stories_capped_window_returns_only_both_halves(mock_get):
+    mock_get.side_effect = [
+        _make_response([_make_hit(object_id="99")], nb_hits=1500),
+        _make_response([_make_hit(object_id="1")]),
+        _make_response([_make_hit(object_id="2")]),
+    ]
+    result = await fetch_stories(0, 3600)
+    assert [s["story_id"] for s in result] == [1, 2]
