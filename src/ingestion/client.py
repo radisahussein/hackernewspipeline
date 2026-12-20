@@ -19,15 +19,22 @@ async def _fetch_page(client: httpx.AsyncClient, start_ts: int, end_ts: int) -> 
     }
     delay = 1.0
     for attempt in range(MAX_RETRIES):
-        resp = await client.get(BASE_URL, params=params, timeout=30.0)
-        if resp.status_code == 429 or resp.status_code >= 500:
-            if attempt == MAX_RETRIES - 1:
+        last_try = attempt == MAX_RETRIES - 1
+        try:
+            resp = await client.get(BASE_URL, params=params, timeout=30.0)
+        except httpx.TransportError:
+            # A timeout or dropped connection is retried here: letting it escape restarts the
+            # whole fetch, which for a refetch of months is hundreds of requests.
+            if last_try:
+                raise
+        else:
+            if resp.status_code != 429 and resp.status_code < 500:
                 resp.raise_for_status()
-            await asyncio.sleep(delay)
-            delay *= 2
-            continue
-        resp.raise_for_status()
-        return resp.json()
+                return resp.json()
+            if last_try:
+                resp.raise_for_status()
+        await asyncio.sleep(delay)
+        delay *= 2
     raise RuntimeError("unreachable")
 
 

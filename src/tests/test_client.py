@@ -108,6 +108,14 @@ async def test_fetch_stories_retries_on_429(mock_get):
     assert len(result) == 1
 
 
+# A read timeout on a real refetch since 18 May 2026 crashed the whole fetch on its first try.
+async def test_fetch_stories_retries_on_read_timeout(mock_get):
+    mock_get.side_effect = [httpx.ReadTimeout("timed out"), _make_response([_make_hit()])]
+    with patch("asyncio.sleep", new_callable=AsyncMock):
+        result = await fetch_stories(0, 3600)
+    assert len(result) == 1
+
+
 async def test_fetch_stories_skips_hits_with_missing_title(mock_get):
     hits = [_make_hit(object_id="1", title="Valid story"), {**_make_hit(object_id="2"), "title": None}]
     mock_get.return_value = _make_response(hits)
