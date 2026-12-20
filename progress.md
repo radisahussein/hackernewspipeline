@@ -180,78 +180,106 @@
 5. Deploy from GitHub
 
 
-## cb21c4c — 2026-12-20
+## 5ce15a0 — 2026-12-20
 **Done:** Locked dependencies (uv.lock, Python 3.12), made pytest find src, added a tests workflow, and removed scipy, scikit-learn, requirements.txt, the emerging-terms feature and the unused incremental fetch.
 **Next:** Make ingestion complete and protect the release database.
 
-## 433ec47 — 2026-12-21
+## a2ef47f — 2026-12-21
 **Done:** Stories are written in one bulk upsert that refreshes only points and comments, and the next fetch starts at the newest story or 3 days back, computed in UTC.
 **Next:** Fetch in 6-hour windows that split at Algolia's 1,000-hit cap.
 
-## 5d8c8df — 2026-12-21
+## ae99862 — 2026-12-21
 **Done:** One windowed fetch splits any window that reaches the hit cap, replaces backfill.py, and the flow takes --start to refetch from a date.
 **Next:** Fail runs that lose stories and protect the release database in the daily workflow.
 
-## f9d1ecf — 2026-12-21
+## 4b7db87 — 2026-12-21
 **Done:** The flow fails when raw_stories loses rows, and the daily workflow gains a concurrency group, a 7-day restore-point artifact and a start_date input.
 **Next:** Rebuild the derived tables every run with a title-only detector and calendar weeks.
 
-## 9a47769 — 2026-12-21
+## 18adb5e — 2026-12-21
 **Done:** The store's DuckDB connection is public as `conn`, so transforms, the flow and tests stop reaching into a private attribute.
 **Next:** Detect keywords in titles only.
 
-## c447920 — 2026-12-21
+## 3ada717 — 2026-12-21
 **Done:** Keywords are matched in titles only, with a first-letter case rule, exact spelling for React, LoRA, Neon and Solid, C++/C#/F# support and guards for Title Case phrases seen in 10 or more titles.
 **Next:** Rebuild every derived table from raw_stories on each run.
 
-## a5b7695 — 2026-12-21
+## 135a286 — 2026-12-21
 **Done:** Each run rebuilds keyword_events, weekly_mentions and keyword_velocity from raw_stories in one transaction, keyed by week_start (the Monday of the ISO week), and the flow is fetch, rebuild, quality checks.
 **Next:** Update the README and CLAUDE.md.
 
-## fe90983 — 2026-12-21
+## a284383 — 2026-12-21
 **Done:** README and CLAUDE.md describe the rebuild, title-only matching and week_start keys.
 **Next:** Replace the hype score and velocity computations, which the rebuild runs over every week for now.
 
-## ffd879a — 2026-12-21
+## 24f1cc8 — 2026-12-21
 **Done:** weekly_mentions is a zero-filled keyword x week grid with share, total points, total comments and a percent-rank hype score, and keyword_velocity scores complete weeks on share against the previous 12 calendar weeks with a 5-story floor, each in one SQL statement.
 **Next:** Describe the new hype score and anomaly rule in CLAUDE.md and the README.
 
-## b718423 — 2026-12-21
+## 6cd1330 — 2026-12-21
 **Done:** CLAUDE.md and the README describe the percent-rank hype score, the share-based z-score, the change column and the new table columns.
 **Next:** Redesign the dashboard around stories per week and explained anomalies.
 
-## a712f18 — 2026-12-21
+## a99e697 — 2026-12-21
 **Done:** The project requires Streamlit 1.68, which has st.pills, st.segmented_control and badges, and declares Altair, which the dashboard imports directly.
 **Next:** Rebuild the dashboard on those components.
 
-## 4a72992 — 2026-12-21
+## 9efdeec — 2026-12-21
 **Done:** The dashboard has a This week view (unusual keywords with a plain sentence and their top story, biggest movers with signed changes and a 5-story floor, a table of every keyword) and a Trends view (zero-filled weekly lines with a fixed colour per keyword and the week in progress as a hollow point), category pills applied in SQL, a How the numbers work expander and its theme in .streamlit/config.toml.
 **Next:** Let the app fetch its own database on Streamlit Cloud.
 
-## 321c6db — 2026-12-21
+## ae5ae82 — 2026-12-21
 **Done:** The app downloads hn.duckdb from DUCKDB_DOWNLOAD_URL when it is missing, unreadable, on an older schema or more than a day old, at most once an hour, and renames it into place only when it holds the current schema; startup.sh is gone.
 **Next:** Update the README and CLAUDE.md.
 
-## 1ac49fb — 2026-12-21
+## ddbf77e — 2026-12-21
 **Done:** The README and CLAUDE.md describe the two views and the app's own database download, without the startup.sh steps.
 **Next:** Rewrite the README around the redesigned dashboard.
 
-## 263beb1 — 2026-12-21
+## 57a2ed0 — 2026-12-21
 **Done:** CLAUDE.md names main as the base branch, the release asset as the database's home, the full layout and only working commands; the original plan and the Git LFS attributes are deleted.
 **Next:** Rewrite the README from the final code and numbers.
 
-## 2f7e038 — 2026-12-21
+## 26e6d19 — 2026-12-21
 **Done:** The README opens with what TechPulse answers, a dashboard screenshot and the tests badge, with a By the numbers table, a diagram, the formulas, Data, local setup, Deploy and the limitations that are still true.
 **Next:** Correct the Git LFS line in progress.md.
 
-## bb8b3f9 — 2026-12-21
+## 27dc6d1 — 2026-12-21
 **Done:** progress.md says the database is a release asset, not in Git LFS.
 **Next:** Ship the program's pull request.
 
-## 23acd0d — 2026-12-21
+## b1c242c — 2026-12-21
 **Done:** The README says which database its figures come from.
 **Next:** Fix the review findings.
 
-## 4cfba67…HEAD — 2026-12-21
-**Done:** Plural keywords count (LLMs, Transformers), Solid and Express are dropped, Unusual lists every flag, the chips and chart labels read well, the Measure control is gone, the flow closes its store, the workflow allows 60 minutes and the README numbers are recounted.
+## 14d426e — 2026-12-21
+**Done:** Plural keywords count (LLMs, Transformers) and Solid and Express are dropped.
+**Next:** Close the store on failure.
+
+## f353550 — 2026-12-21
+**Done:** The flow closes its store on failure and the unreachable lost-rows check is gone.
+**Next:** Give the daily workflow more time.
+
+## 084a8e7 — 2026-12-21
+**Done:** The daily workflow may run 60 minutes.
+**Next:** Show every flagged keyword.
+
+## 760e8d5 — 2026-12-21
+**Done:** Unusual lists every flag and the chips and chart labels read well; the Measure control is gone.
+**Next:** Recount the README numbers.
+
+## 10ea4fb — 2026-12-21
+**Done:** The README numbers and limitations are recounted.
+**Next:** Fix the review findings.
+
+## 447b13f — 2026-12-21
+**Done:** The week view says that week throughout, the flag rule is written once, the unused transform loggers are gone, the README percentages and CLAUDE.md are corrected and the unusual test flags six keywords.
+**Next:** Retake the screenshot.
+
+## 76af1bc — 2026-12-21
+**Done:** The unusual test uses keywords the taxonomy knows.
+**Next:** Retake the screenshot.
+
+## c2d08a9 — 2026-12-21
+**Done:** docs/dashboard.png shows the current week view at 1280x800.
 **Next:** Ship the program's pull request, then start the daily workflow by hand so the release database gets the new schema.
