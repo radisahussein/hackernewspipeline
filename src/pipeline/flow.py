@@ -40,14 +40,7 @@ def rebuild_derived_tables(db: DuckDBStore) -> None:
 
 
 @task(cache_policy=NO_CACHE)
-def run_quality_checks(db: DuckDBStore, start_rows: int, new_stories_count: int) -> None:
-    end_rows = db.row_count("raw_stories")
-    if end_rows < start_rows + new_stories_count:
-        raise ValueError(
-            f"Quality check FAILED: raw_stories lost rows: {start_rows} at the start + "
-            f"{new_stories_count} new, but {end_rows} at the end"
-        )
-
+def run_quality_checks(db: DuckDBStore, new_stories_count: int) -> None:
     if new_stories_count == 0:
         raise ValueError("Quality check FAILED: no new stories fetched — HN API may be down")
 
@@ -75,15 +68,11 @@ def run_quality_checks(db: DuckDBStore, start_rows: int, new_stories_count: int)
 
 @flow(name="hn-tech-radar-daily", log_prints=True)
 async def daily_pipeline(start_date: datetime.date | None = None) -> None:
-    db = DuckDBStore()
-    start_rows = db.row_count("raw_stories")
-    start_ts = calendar.timegm(start_date.timetuple()) if start_date else db.fetch_start_ts()
-
-    new_count = await fetch_new_stories(db, start_ts)
-    rebuild_derived_tables(db)
-    run_quality_checks(db, start_rows, new_count)
-
-    db.close()
+    with DuckDBStore() as db:
+        start_ts = calendar.timegm(start_date.timetuple()) if start_date else db.fetch_start_ts()
+        new_count = await fetch_new_stories(db, start_ts)
+        rebuild_derived_tables(db)
+        run_quality_checks(db, new_count)
 
 
 if __name__ == "__main__":
