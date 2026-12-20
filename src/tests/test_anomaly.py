@@ -1,10 +1,13 @@
-"""Tests for z-score anomaly detection and velocity computation."""
+"""Tests for week-over-week change and z-score anomaly flags."""
 from datetime import date, timedelta
 
 import pytest
 
 from storage.db import DERIVED_SQL, DuckDBStore
 from transforms.velocity import compute_velocity
+from transforms.weekly_agg import run_weekly_aggregation
+
+FIRST_MONDAY = date(2024, 1, 1)
 
 
 @pytest.fixture
@@ -15,133 +18,82 @@ def db():
     store.close()
 
 
-def _seed_weekly_mention(db, keyword: str, week_start: date, hype_score: float) -> None:
-    db.conn.execute(
-        """INSERT OR REPLACE INTO weekly_mentions
-           (keyword, week_start, mention_count, weighted_score, avg_comments, hype_score)
-           VALUES (?, ?, 10, 50.0, 5.0, ?)""",
-        [keyword, week_start, hype_score],
-    )
+def _week(index: int) -> date:
+    return FIRST_MONDAY + timedelta(weeks=index)
 
 
-def _weeks(count: int) -> list[date]:
-    return [date(2024, 1, 1) + timedelta(weeks=i) for i in range(count)]
+def _seed(db, keyword: str, mentions: list[int]) -> None:
+    """Week i holds 100 untracked stories plus mentions[i] stories about keyword.
+    The last listed week is the newest one, still in progress."""
+    story_id = 0
+    for index, count in enumerate(mentions):
+        for tracked, n in ((False, 100), (True, count)):
+            db.conn.execute(
+                "INSERT INTO raw_stories (story_id, title, created_at) "
+                "SELECT ? + i, 'A story', ?::TIMESTAMP + INTERVAL 10 HOUR FROM range(?) t(i)",
+                [story_id, _week(index), n],
+            )
+            if tracked:
+                db.conn.execute(
+                    "INSERT INTO keyword_events SELECT ? + i, ? FROM range(?) t(i)", [story_id, keyword, n]
+                )
+            story_id += n
+    run_weekly_aggregation(db)
+    compute_velocity(db)
 
+
+def _velocity(db, column: str, keyword: str, week: int):
+    return db.conn.execute(
+        f"SELECT {column} FROM keyword_velocity WHERE keyword = ? AND week_start = ?", [keyword, _week(week)]
+    ).fetchone()[0]
+
+
+# Twelve baseline weeks, then the scored week 12, then week 13 in progress.
 
 def test_spike_triggers_is_trending(db):
-    # 12 weeks of baseline ~20, then week 13 spikes to 80
-    weeks = _weeks(13)
-    for w in weeks[:12]:
-        _seed_weekly_mention(db, "Rust", w, 20.0)
-    _seed_weekly_mention(db, "Rust", weeks[12], 80.0)
-
-    compute_velocity(db, weeks[12])
-
-    row = db.conn.execute(
-        "SELECT z_score, is_trending FROM keyword_velocity WHERE keyword='Rust' AND week_start=?",
-        [weeks[12]],
-    ).fetchone()
-    assert row is not None
-    assert row[0] > 2.0
-    assert row[1] is True
+    _seed(db, "Rust", [4, 6] * 6 + [30, 0])
+    assert _velocity(db, "is_trending", "Rust", 12) is True
 
 
-def test_crash_triggers_is_crashing(db):
-    # 12 weeks of baseline ~60, then week 13 crashes to 5
-    weeks = _weeks(13)
-    for w in weeks[:12]:
-        _seed_weekly_mention(db, "Python", w, 60.0)
-    _seed_weekly_mention(db, "Python", weeks[12], 5.0)
-
-    compute_velocity(db, weeks[12])
-
-    row = db.conn.execute(
-        "SELECT z_score, is_crashing FROM keyword_velocity WHERE keyword='Python' AND week_start=?",
-        [weeks[12]],
-    ).fetchone()
-    assert row is not None
-    assert row[0] < -2.0
-    assert row[1] is True
+def test_fall_from_10_mentions_to_0_triggers_is_crashing(db):
+    _seed(db, "Python", [9, 11, 10] * 4 + [0, 0])
+    assert _velocity(db, "is_crashing", "Python", 12) is True
 
 
 def test_stable_week_not_flagged(db):
-    weeks = _weeks(13)
-    for w in weeks[:12]:
-        _seed_weekly_mention(db, "Docker", w, 40.0)
-    _seed_weekly_mention(db, "Docker", weeks[12], 42.0)  # tiny change
-
-    compute_velocity(db, weeks[12])
-
-    row = db.conn.execute(
-        "SELECT is_trending, is_crashing FROM keyword_velocity WHERE keyword='Docker' AND week_start=?",
-        [weeks[12]],
-    ).fetchone()
-    assert row is not None
-    assert row[0] is False
-    assert row[1] is False
+    _seed(db, "Docker", [9, 11, 10] * 4 + [10, 0])
+    assert _velocity(db, "is_trending OR is_crashing", "Docker", 12) is False
 
 
-def test_velocity_positive_on_increase(db):
-    weeks = _weeks(3)
-    _seed_weekly_mention(db, "Go", weeks[0], 20.0)
-    _seed_weekly_mention(db, "Go", weeks[1], 40.0)
-    _seed_weekly_mention(db, "Go", weeks[2], 50.0)
-
-    compute_velocity(db, weeks[2])
-
-    row = db.conn.execute(
-        "SELECT velocity FROM keyword_velocity WHERE keyword='Go' AND week_start=?",
-        [weeks[2]],
-    ).fetchone()
-    assert row is not None
-    assert row[0] > 0  # 50 > 40
+def test_one_story_this_week_never_flagged(db):
+    # The share alone gives z above 3; fewer than 5 stories in both weeks keeps it unflagged.
+    _seed(db, "GCP", [1] + [0] * 11 + [1, 0])
+    assert _velocity(db, "is_trending", "GCP", 12) is False
 
 
-def test_velocity_negative_on_decrease(db):
-    weeks = _weeks(3)
-    _seed_weekly_mention(db, "TypeScript", weeks[0], 80.0)
-    _seed_weekly_mention(db, "TypeScript", weeks[1], 60.0)
-    _seed_weekly_mention(db, "TypeScript", weeks[2], 40.0)
-
-    compute_velocity(db, weeks[2])
-
-    row = db.conn.execute(
-        "SELECT velocity FROM keyword_velocity WHERE keyword='TypeScript' AND week_start=?",
-        [weeks[2]],
-    ).fetchone()
-    assert row is not None
-    assert row[0] < 0  # 40 < 60
+def test_partial_week_carries_no_flag(db):
+    _seed(db, "Rust", [4, 6] * 6 + [30])
+    flagged = db.conn.execute(
+        "SELECT COUNT(*) FROM keyword_velocity WHERE week_start = ? AND (is_trending OR is_crashing)", [_week(12)]
+    ).fetchone()[0]
+    assert flagged == 0
 
 
-def test_first_week_velocity_is_zero(db):
-    _seed_weekly_mention(db, "Zig", date(2024, 1, 1), 30.0)
-    compute_velocity(db, date(2024, 1, 1))
-
-    row = db.conn.execute(
-        "SELECT velocity FROM keyword_velocity WHERE keyword='Zig' AND week_start='2024-01-01'"
-    ).fetchone()
-    assert row is not None
-    assert row[0] == 0.0
+def test_baseline_spans_12_calendar_weeks_when_keyword_absent(db):
+    _seed(db, "Zig", [6] + [0] * 10 + [6] + [6, 0])
+    assert _velocity(db, "baseline_mentions", "Zig", 12) == 1.0
 
 
-def test_is_trending_false_for_non_spiked_keywords(db):
-    weeks = _weeks(13)
-    for w in weeks[:12]:
-        _seed_weekly_mention(db, "Rust", w, 20.0)
-        _seed_weekly_mention(db, "Python", w, 20.0)
-    # Rust spikes, Python stays flat
-    _seed_weekly_mention(db, "Rust", weeks[12], 80.0)
-    _seed_weekly_mention(db, "Python", weeks[12], 21.0)
+def test_change_is_mentions_minus_previous_week(db):
+    _seed(db, "Go", [5] * 11 + [9, 5, 0])
+    assert _velocity(db, "change", "Go", 12) == -4
 
-    compute_velocity(db, weeks[12])
 
-    rust_row = db.conn.execute(
-        "SELECT is_trending FROM keyword_velocity WHERE keyword='Rust' AND week_start=?",
-        [weeks[12]],
-    ).fetchone()
-    python_row = db.conn.execute(
-        "SELECT is_trending FROM keyword_velocity WHERE keyword='Python' AND week_start=?",
-        [weeks[12]],
-    ).fetchone()
-    assert rust_row[0] is True
-    assert python_row[0] is False
+def test_flat_baseline_z_score_is_null(db):
+    _seed(db, "MCP", [0] * 12 + [8, 0])
+    assert _velocity(db, "z_score", "MCP", 12) is None
+
+
+def test_week_without_12_weeks_before_it_not_scored(db):
+    _seed(db, "Rust", [4, 6] * 5 + [30, 0])
+    assert db.row_count("keyword_velocity") == 0

@@ -1,11 +1,10 @@
-"""Tests for weekly aggregation and hype score computation."""
+"""Tests for the weekly rollup and its hype score."""
 from datetime import date
 
 import pytest
 
 from storage.db import DERIVED_SQL, DuckDBStore
 from transforms.weekly_agg import run_weekly_aggregation
-from transforms.hype_score import compute_hype_scores
 
 
 @pytest.fixture
@@ -16,7 +15,7 @@ def db():
     store.close()
 
 
-def _insert_story(db, story_id, score, num_comments, created_at="2024-01-15 10:00:00"):
+def _insert_story(db, story_id, score=10, num_comments=1, created_at="2024-01-15 10:00:00"):
     db.conn.execute(
         "INSERT INTO raw_stories (story_id, title, score, num_comments, created_at) VALUES (?, ?, ?, ?, ?)",
         [story_id, f"Story {story_id}", score, num_comments, created_at],
@@ -27,55 +26,46 @@ def _insert_keyword_event(db, story_id, keyword):
     db.conn.execute("INSERT INTO keyword_events (story_id, keyword) VALUES (?, ?)", [story_id, keyword])
 
 
+def _insert_mentions(db, keyword, first_id, points):
+    """One story about keyword per entry of points, all in WEEK."""
+    for offset, score in enumerate(points):
+        _insert_story(db, first_id + offset, score=score, num_comments=score // 10)
+        _insert_keyword_event(db, first_id + offset, keyword)
+
+
+def _value(db, column, keyword, week):
+    return db.conn.execute(
+        f"SELECT {column} FROM weekly_mentions WHERE keyword = ? AND week_start = ?", [keyword, week]
+    ).fetchone()[0]
+
+
 WEEK = date(2024, 1, 15)
 
 
 def test_weekly_agg_correct_mention_count(db):
-    _insert_story(db, 1, score=100, num_comments=10)
-    _insert_story(db, 2, score=200, num_comments=20)
-    _insert_keyword_event(db, 1, "Rust")
-    _insert_keyword_event(db, 2, "Rust")
-
+    _insert_mentions(db, "Rust", 1, [100, 200])
     run_weekly_aggregation(db)
-
-    row = db.conn.execute(
-        "SELECT mention_count FROM weekly_mentions WHERE keyword='Rust' AND week_start=?",
-        [WEEK],
-    ).fetchone()
-    assert row is not None
-    assert row[0] == 2
+    assert _value(db, "mention_count", "Rust", WEEK) == 2
 
 
-def test_weekly_agg_correct_weighted_score(db):
-    _insert_story(db, 1, score=100, num_comments=10)
-    _insert_story(db, 2, score=200, num_comments=20)
-    _insert_keyword_event(db, 1, "Rust")
-    _insert_keyword_event(db, 2, "Rust")
-
+def test_weekly_agg_total_points_sums_story_points(db):
+    _insert_mentions(db, "Rust", 1, [100, 200])
     run_weekly_aggregation(db)
-
-    row = db.conn.execute(
-        "SELECT weighted_score FROM weekly_mentions WHERE keyword='Rust' AND week_start=?",
-        [WEEK],
-    ).fetchone()
-    assert row is not None
-    assert abs(row[0] - 150.0) < 0.01  # (100+200)/2
+    assert _value(db, "total_points", "Rust", WEEK) == 300
 
 
-def test_weekly_agg_correct_avg_comments(db):
-    _insert_story(db, 1, score=100, num_comments=10)
-    _insert_story(db, 2, score=200, num_comments=30)
-    _insert_keyword_event(db, 1, "Python")
-    _insert_keyword_event(db, 2, "Python")
-
+def test_weekly_agg_total_comments_sums_story_comments(db):
+    _insert_mentions(db, "Python", 1, [100, 300])
     run_weekly_aggregation(db)
+    assert _value(db, "total_comments", "Python", WEEK) == 40
 
-    row = db.conn.execute(
-        "SELECT avg_comments FROM weekly_mentions WHERE keyword='Python' AND week_start=?",
-        [WEEK],
-    ).fetchone()
-    assert row is not None
-    assert abs(row[0] - 20.0) < 0.01
+
+def test_weekly_agg_share_is_fraction_of_all_stories_that_week(db):
+    _insert_mentions(db, "Go", 1, [10])
+    for story_id in (2, 3, 4):
+        _insert_story(db, story_id)
+    run_weekly_aggregation(db)
+    assert _value(db, "share", "Go", WEEK) == 0.25
 
 
 def test_weekly_agg_multiple_keywords(db):
@@ -92,53 +82,61 @@ def test_weekly_agg_multiple_keywords(db):
     assert rows == [("Docker",), ("Go",)]
 
 
-def test_hype_score_within_0_100_range(db):
-    # Insert 3 keywords with varied counts so normalization has range
-    for i, (kw, mentions, score, comments) in enumerate([
-        ("Python", 100, 500, 50),
-        ("Rust",   50,  200, 20),
-        ("Go",     10,  100, 5),
-    ]):
-        for j in range(mentions if i == 0 else (50 if i == 1 else 10)):
-            sid = i * 1000 + j
-            _insert_story(db, sid, score=score // max(mentions, 1), num_comments=comments // max(mentions, 1))
-            _insert_keyword_event(db, sid, kw)
+def test_weekly_agg_week_without_stories_of_keyword_has_zero_row(db):
+    _insert_mentions(db, "Zig", 1, [10])
+    _insert_story(db, 2, created_at="2024-01-22 10:00:00")
+    _insert_story(db, 3, created_at="2024-01-29 10:00:00")
+    _insert_keyword_event(db, 3, "Zig")
 
     run_weekly_aggregation(db)
-    compute_hype_scores(db, WEEK)
 
-    rows = db.conn.execute(
-        "SELECT keyword, hype_score FROM weekly_mentions WHERE week_start=?", [WEEK]
-    ).fetchall()
-    assert len(rows) >= 3
-    for kw, hs in rows:
-        assert hs is not None, f"{kw} has NULL hype_score"
-        assert 0.0 <= hs <= 100.0, f"{kw} hype_score {hs} out of range"
+    assert _value(db, "mention_count", "Zig", date(2024, 1, 22)) == 0
 
 
-def test_hype_score_highest_for_most_mentioned(db):
-    # Python: 50 mentions, Go: 5 mentions — Python should score higher
-    for j in range(50):
-        _insert_story(db, j, score=100, num_comments=10)
-        _insert_keyword_event(db, j, "Python")
-    for j in range(50, 55):
-        _insert_story(db, j, score=100, num_comments=10)
-        _insert_keyword_event(db, j, "Go")
+def test_weekly_agg_partial_first_week_left_out(db):
+    _insert_story(db, 1, created_at="2024-01-13 10:00:00")
+    _insert_story(db, 2, created_at="2024-01-15 10:00:00")
+    _insert_keyword_event(db, 1, "Rust")
+    _insert_keyword_event(db, 2, "Rust")
 
     run_weekly_aggregation(db)
-    compute_hype_scores(db, WEEK)
 
-    python_score = db.conn.execute(
-        "SELECT hype_score FROM weekly_mentions WHERE keyword='Python' AND week_start=?", [WEEK]
-    ).fetchone()[0]
-    go_score = db.conn.execute(
-        "SELECT hype_score FROM weekly_mentions WHERE keyword='Go' AND week_start=?", [WEEK]
-    ).fetchone()[0]
-    assert python_score > go_score
+    assert db.conn.execute("SELECT week_start FROM weekly_mentions").fetchall() == [(WEEK,)]
 
 
 def test_weekly_agg_no_data_returns_zero(db):
     assert run_weekly_aggregation(db) == 0
+
+
+def test_hype_score_within_0_100_range(db):
+    _insert_mentions(db, "Python", 1, [500] * 10)
+    _insert_mentions(db, "Rust", 100, [200] * 5)
+    _insert_mentions(db, "Go", 200, [100])
+
+    run_weekly_aggregation(db)
+
+    low, high = db.conn.execute("SELECT MIN(hype_score), MAX(hype_score) FROM weekly_mentions").fetchone()
+    assert 0.0 <= low and high <= 100.0
+
+
+def test_hype_score_highest_for_most_mentioned(db):
+    _insert_mentions(db, "Python", 1, [100] * 50)
+    _insert_mentions(db, "Go", 100, [100] * 5)
+
+    run_weekly_aggregation(db)
+
+    assert _value(db, "hype_score", "Python", WEEK) > _value(db, "hype_score", "Go", WEEK)
+
+
+def test_hype_one_viral_story_not_above_keyword_with_more_mentions_and_points(db):
+    _insert_story(db, 1, score=1000, num_comments=500)
+    _insert_keyword_event(db, 1, "Hetzner")
+    _insert_mentions(db, "Rust", 100, [220] * 5)
+    _insert_mentions(db, "Python", 200, [100] * 20)
+
+    run_weekly_aggregation(db)
+
+    assert _value(db, "hype_score", "Hetzner", WEEK) < _value(db, "hype_score", "Rust", WEEK)
 
 
 # Weeks are calendar weeks starting on Monday, so a week that spans New Year is one row.

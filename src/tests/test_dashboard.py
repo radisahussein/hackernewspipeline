@@ -14,6 +14,7 @@ _ORIG_DEFAULT = _db_mod.DEFAULT_DB_PATH
 
 WEEK = date(2024, 1, 15)
 PREVIOUS_WEEK = date(2024, 1, 8)
+IN_PROGRESS_WEEK = date(2024, 1, 22)
 
 
 @pytest.fixture(autouse=True)
@@ -40,26 +41,22 @@ def _populate_test_data(db: DuckDBStore) -> None:
         )
         db.conn.execute("INSERT INTO keyword_events (story_id, keyword) VALUES (?, ?)", [i, "Rust"])
 
-    db.conn.execute(
-        "INSERT INTO weekly_mentions (keyword, week_start, mention_count, weighted_score, avg_comments, hype_score) VALUES (?, ?, ?, ?, ?, ?)",
-        ["Rust", PREVIOUS_WEEK, 2, 200.0, 20.0, 50.0],
+    db.conn.executemany(
+        "INSERT INTO weekly_mentions (keyword, week_start, mention_count, share, total_points, total_comments, hype_score) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        [
+            ["Rust", PREVIOUS_WEEK, 2, 0.02, 400, 40, 50.0],
+            ["Rust", WEEK, 5, 0.05, 1500, 150, 75.0],
+            ["Python", WEEK, 3, 0.03, 450, 45, 45.0],
+            # The newest week is in progress, so it has no keyword_velocity rows yet.
+            ["Rust", IN_PROGRESS_WEEK, 1, 0.01, 10, 1, 60.0],
+        ],
     )
-
-    db.conn.execute(
-        "INSERT OR REPLACE INTO weekly_mentions (keyword, week_start, mention_count, weighted_score, avg_comments, hype_score) VALUES (?, ?, ?, ?, ?, ?)",
-        ["Rust", WEEK, 5, 300.0, 30.0, 75.0],
-    )
-    db.conn.execute(
-        "INSERT OR REPLACE INTO weekly_mentions (keyword, week_start, mention_count, weighted_score, avg_comments, hype_score) VALUES (?, ?, ?, ?, ?, ?)",
-        ["Python", WEEK, 3, 150.0, 15.0, 45.0],
-    )
-    db.conn.execute(
-        "INSERT OR REPLACE INTO keyword_velocity (keyword, week_start, velocity, rolling_avg, z_score, is_trending, is_crashing) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        ["Rust", WEEK, 25.0, 60.0, 2.5, True, False],
-    )
-    db.conn.execute(
-        "INSERT OR REPLACE INTO keyword_velocity (keyword, week_start, velocity, rolling_avg, z_score, is_trending, is_crashing) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        ["Python", WEEK, -5.0, 50.0, -0.3, False, False],
+    db.conn.executemany(
+        "INSERT INTO keyword_velocity (keyword, week_start, change, baseline_share, baseline_share_std, baseline_mentions, z_score, is_trending, is_crashing) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [
+            ["Rust", WEEK, 3, 0.01, 0.016, 1.0, 2.5, True, False],
+            ["Python", WEEK, -1, 0.035, 0.017, 3.5, -0.3, False, False],
+        ],
     )
 
 
@@ -69,15 +66,15 @@ def test_get_trending_keywords_returns_list_of_dicts(patch_db_path):
     assert isinstance(result, list)
     assert len(result) > 0
     assert "keyword" in result[0]
-    assert "velocity" in result[0]
+    assert "change" in result[0]
     assert "hype_score" in result[0]
 
 
-def test_get_trending_keywords_ordered_by_velocity_desc(patch_db_path):
+def test_get_trending_keywords_ordered_by_change_desc(patch_db_path):
     import dashboard.app as app
     result = app.get_trending_keywords.__wrapped__(WEEK)
-    velocities = [r["velocity"] for r in result]
-    assert velocities == sorted(velocities, reverse=True)
+    changes = [r["change"] for r in result]
+    assert changes == sorted(changes, reverse=True)
 
 
 def test_get_hype_cycle_returns_dataframe_with_expected_keys(patch_db_path):
@@ -103,7 +100,7 @@ def test_get_available_keywords_returns_sorted_list(patch_db_path):
     assert keywords == sorted(keywords)
 
 
-def test_get_latest_week_returns_newest_week_start(patch_db_path):
+def test_get_latest_week_returns_newest_complete_week(patch_db_path):
     import dashboard.app as app
     assert app.get_latest_week.__wrapped__() == WEEK
 

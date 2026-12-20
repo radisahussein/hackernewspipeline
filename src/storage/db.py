@@ -30,20 +30,23 @@ CREATE OR REPLACE TABLE weekly_mentions (
     keyword        TEXT,
     week_start     DATE,
     mention_count  INTEGER,
-    weighted_score DOUBLE,
-    avg_comments   DOUBLE,
-    hype_score     DOUBLE,
+    share          DOUBLE,  -- fraction of all stories that week
+    total_points   INTEGER,
+    total_comments INTEGER,
+    hype_score     DOUBLE,  -- 0-100, relative to the other keywords that week
     PRIMARY KEY (keyword, week_start)
 );
 
 CREATE OR REPLACE TABLE keyword_velocity (
-    keyword     TEXT,
-    week_start  DATE,
-    velocity    DOUBLE,
-    rolling_avg DOUBLE,
-    z_score     DOUBLE,
-    is_trending BOOLEAN,
-    is_crashing BOOLEAN,
+    keyword            TEXT,
+    week_start         DATE,
+    change             INTEGER,  -- mentions minus the previous week's
+    baseline_share     DOUBLE,   -- mean share over the previous 12 weeks
+    baseline_share_std DOUBLE,
+    baseline_mentions  DOUBLE,   -- mean mentions over the previous 12 weeks
+    z_score            DOUBLE,
+    is_trending        BOOLEAN,
+    is_crashing        BOOLEAN,
     PRIMARY KEY (keyword, week_start)
 );
 """

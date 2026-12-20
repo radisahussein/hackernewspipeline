@@ -40,15 +40,15 @@ def _connect() -> duckdb.DuckDBPyConnection:
 def get_trending_keywords(week: datetime.date) -> list[dict]:
     with _connect() as con:
         rows = con.execute("""
-            SELECT kv.keyword, kv.velocity, kv.z_score, kv.is_trending, kv.is_crashing,
+            SELECT kv.keyword, kv.change, kv.z_score, kv.is_trending, kv.is_crashing,
                    wm.hype_score, wm.mention_count
             FROM keyword_velocity kv
             JOIN weekly_mentions wm USING (keyword, week_start)
             WHERE kv.week_start = ?
-            ORDER BY kv.velocity DESC
+            ORDER BY kv.change DESC
         """, [week]).fetchall()
     return [
-        dict(zip(["keyword", "velocity", "z_score", "is_trending", "is_crashing", "hype_score", "mention_count"], r))
+        dict(zip(["keyword", "change", "z_score", "is_trending", "is_crashing", "hype_score", "mention_count"], r))
         for r in rows
     ]
 
@@ -71,7 +71,7 @@ def get_hype_cycle(keyword: str, n_weeks: int = 12) -> pd.DataFrame:
 def get_anomaly_feed(week: datetime.date, limit: int = 20) -> pd.DataFrame:
     with _connect() as con:
         rows = con.execute("""
-            SELECT kv.keyword, kv.z_score, kv.velocity,
+            SELECT kv.keyword, kv.z_score, kv.change,
                    rs.story_id, rs.title, rs.score
             FROM keyword_velocity kv
             JOIN keyword_events ke ON ke.keyword = kv.keyword
@@ -81,7 +81,7 @@ def get_anomaly_feed(week: datetime.date, limit: int = 20) -> pd.DataFrame:
             ORDER BY kv.z_score DESC, rs.score DESC
             LIMIT ?
         """, [week, limit]).fetchall()
-    return pd.DataFrame(rows, columns=["keyword", "z_score", "velocity", "story_id", "title", "score"])
+    return pd.DataFrame(rows, columns=["keyword", "z_score", "change", "story_id", "title", "score"])
 
 
 @st.cache_data(ttl=3600)
@@ -96,7 +96,7 @@ def get_available_keywords() -> list[str]:
 @st.cache_data(ttl=3600)
 def get_latest_week() -> datetime.date:
     with _connect() as con:
-        row = con.execute("SELECT MAX(week_start) FROM weekly_mentions").fetchone()
+        row = con.execute("SELECT MAX(week_start) FROM keyword_velocity").fetchone()
     if row and row[0]:
         return row[0]
     today = datetime.date.today()
@@ -134,16 +134,16 @@ def _render_trending_now(week: datetime.date, category_filter: str) -> None:
 
     with col1:
         st.subheader("Risers")
-        top = df.nlargest(5, "velocity")
+        top = df.nlargest(5, "change")
         for _, row in top.iterrows():
-            delta = f"+{row['velocity']:.1f}% WoW"
+            delta = f"{row['change']:+d} stories"
             st.metric(label=row["keyword"], value=f"{row['hype_score']:.1f}", delta=delta)
 
     with col2:
         st.subheader("Fallers")
-        bottom = df.nsmallest(5, "velocity")
+        bottom = df.nsmallest(5, "change")
         for _, row in bottom.iterrows():
-            delta = f"{row['velocity']:.1f}% WoW"
+            delta = f"{row['change']:+d} stories"
             st.metric(label=row["keyword"], value=f"{row['hype_score']:.1f}", delta=delta)
 
     st.subheader("Anomaly Feed")
