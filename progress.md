@@ -219,3 +219,19 @@
 ## b718423 — 2026-12-21
 **Done:** CLAUDE.md and the README describe the percent-rank hype score, the share-based z-score, the change column and the new table columns.
 **Next:** Redesign the dashboard around stories per week and explained anomalies.
+
+## a712f18 — 2026-12-21
+**Done:** The project requires Streamlit 1.68, which has st.pills, st.segmented_control and badges, and declares Altair, which the dashboard imports directly.
+**Next:** Rebuild the dashboard on those components.
+
+## 4a72992 — 2026-12-21
+**Done:** The dashboard has a This week view (unusual keywords with a plain sentence and their top story, biggest movers with signed changes and a 5-story floor, a table of every keyword) and a Trends view (zero-filled weekly lines with a fixed colour per keyword and the week in progress as a hollow point), category pills applied in SQL, a How the numbers work expander and its theme in .streamlit/config.toml.
+**Next:** Let the app fetch its own database on Streamlit Cloud.
+
+## 321c6db — 2026-12-21
+**Done:** The app downloads hn.duckdb from DUCKDB_DOWNLOAD_URL when it is missing, unreadable, on an older schema or more than a day old, at most once an hour, and renames it into place only when it holds the current schema; startup.sh is gone.
+**Next:** Update the README and CLAUDE.md.
+
+## 1ac49fb — 2026-12-21
+**Done:** The README and CLAUDE.md describe the two views and the app's own database download, without the startup.sh steps.
+**Next:** Rewrite the README around the redesigned dashboard.
