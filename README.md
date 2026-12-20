@@ -2,7 +2,7 @@
 
 > Daily Hacker News ingestion → keyword detection → hype scoring → live dashboard
 
-[![Tests](https://img.shields.io/badge/tests-63%20passing-brightgreen)](src/tests/)
+[![Tests](https://img.shields.io/badge/tests-117%20passing-brightgreen)](src/tests/)
 
 ---
 
@@ -12,7 +12,7 @@
 graph TD
     A[Prefect Scheduler — daily 06:00 UTC] --> B[HN Algolia API]
     B --> C[raw_stories]
-    C --> D[Keyword Detection\ntaxonomy regex + URL paths]
+    C --> D[Keyword Detection\ntaxonomy regex on titles]
     D --> E[keyword_events]
     E --> F[Weekly SQL Rollup\nweekly_mentions]
     F --> G[Hype Score\n0.5×mentions + 0.3×weighted + 0.2×comments]
@@ -36,7 +36,7 @@ graph TD
 | Emerging term discovery | `src/transforms/tfidf_discovery.py` — TF-IDF on weekly corpus |
 | Prod-grade orchestration | `src/pipeline/flow.py` — Prefect `@flow` + `@task` with quality gates |
 | Data-layer UI | `src/dashboard/app.py` — Streamlit with `@st.cache_data` |
-| Test discipline | 63 tests, all passing twice — zero flaky |
+| Test discipline | 117 tests, all passing twice — zero flaky |
 
 ---
 
@@ -79,16 +79,8 @@ uv sync
 # Fetch every story since a date (one-time) and run the daily pipeline
 uv run python src/pipeline/flow.py --start 2024-05-18
 
-# Run keyword detection + aggregation on backfilled data
-uv run python -c "
-from storage.db import DuckDBStore
-from transforms.keyword_pipeline import run_keyword_pipeline
-from transforms.weekly_agg import run_weekly_aggregation_all
-
-db = DuckDBStore()
-run_keyword_pipeline(db)
-run_weekly_aggregation_all(db)
-"
+# Rebuild the keyword and weekly tables from stored stories, without fetching
+uv run python run_pipeline.py
 
 # Run dashboard
 uv run streamlit run src/dashboard/app.py
@@ -106,11 +98,12 @@ src/
 ├── ingestion/
 │   └── client.py          # Windowed async fetch, split at Algolia's hit cap, with retry
 ├── storage/
-│   └── db.py              # DuckDBStore — 4-table schema, idempotent upsert
+│   └── db.py              # DuckDBStore — raw_stories schema, derived table definitions, idempotent upsert
 ├── transforms/
 │   ├── taxonomy.py        # 150+ keyword taxonomy, ambiguous term patterns
-│   ├── detector.py        # detect_keywords(title, url) — word-boundary regex
+│   ├── detector.py        # detect_keywords(title) — word-boundary regex on the title
 │   ├── keyword_pipeline.py # Batch processor over raw_stories
+│   ├── rebuild.py         # Rebuilds every derived table in one transaction
 │   ├── tfidf_discovery.py  # Emerging term detection via TF-IDF
 │   ├── weekly_agg.py      # SQL rollup → weekly_mentions
 │   ├── hype_score.py      # Normalization + composite score
@@ -119,7 +112,7 @@ src/
 │   └── flow.py            # Prefect @flow — daily_pipeline()
 ├── dashboard/
 │   └── app.py             # Streamlit — 3 tabs, cached DuckDB queries
-└── tests/                 # 63 tests, all in-memory DuckDB
+└── tests/                 # 117 tests, all in-memory DuckDB
 ```
 
 ---
@@ -128,10 +121,12 @@ src/
 
 ```sql
 raw_stories      (story_id PK, title, url, score, num_comments, created_at, fetched_at)
-keyword_events   (story_id, keyword, category, score, created_at)
-weekly_mentions  (keyword, iso_week PK, mention_count, weighted_score, avg_comments, hype_score)
-keyword_velocity (keyword, iso_week PK, velocity, rolling_avg, z_score, is_trending, is_crashing)
+keyword_events   (story_id, keyword)
+weekly_mentions  (keyword, week_start PK, mention_count, weighted_score, avg_comments, hype_score)
+keyword_velocity (keyword, week_start PK, velocity, rolling_avg, z_score, is_trending, is_crashing)
 ```
+
+Only `raw_stories` carries over between runs. Each run rebuilds the other three tables from it in one transaction, so a change to the taxonomy or the scoring reaches every stored story, and a failed rebuild leaves the previous tables in place. `week_start` is the Monday that starts the ISO week, so a week that spans New Year is one week.
 
 ---
 
@@ -168,7 +163,7 @@ keyword_velocity (keyword, iso_week PK, velocity, rolling_avg, z_score, is_trend
 
 | Feature | Where | Notes |
 |---------|-------|-------|
-| Wire TF-IDF into daily pipeline | `flow.py` | Add `discover_emerging_terms(db, week)` as a `@task` after `update_velocity` |
+| Wire TF-IDF into daily pipeline | `flow.py` | Add `discover_emerging_terms(db, week)` as a `@task` after `rebuild_derived_tables` |
 | Bulk UPDATE in hype score | `hype_score.py` | Replace per-row UPDATE loop with a single `INSERT OR REPLACE` from a temp table |
 | Data freshness indicator | `dashboard/app.py` | Show "last updated: X hours ago" in the sidebar using `MAX(fetched_at)` |
 | `emerging_terms` in `SCHEMA_SQL` | `db.py` | Move table creation out of `tfidf_discovery.py` into the shared schema init |
@@ -186,7 +181,7 @@ After N consecutive weeks where a TF-IDF-discovered term appears with high frequ
 Extend `keyword_velocity` with a `streak` column — how many consecutive weeks a keyword has been `is_trending`. A keyword trending for 4 straight weeks is a different signal than a one-week spike. Surface this as a "sustained momentum" filter in the dashboard.
 
 **Keyword co-occurrence graph**
-For each story, compute which tracked keywords co-appear in the title or URL. Store co-occurrence counts in a new table and visualize as a network graph in the dashboard (e.g., Rust ↔ WebAssembly, LLM ↔ RAG). Reveals ecosystem clusters.
+For each story, compute which tracked keywords co-appear in the title. Store co-occurrence counts in a new table and visualize as a network graph in the dashboard (e.g., Rust ↔ WebAssembly, LLM ↔ RAG). Reveals ecosystem clusters.
 
 ### Larger features
 
@@ -194,7 +189,7 @@ For each story, compute which tracked keywords co-appear in the title or URL. St
 Add `RedditClient` (r/programming, r/MachineLearning), GitHub Trending (daily scrape via GitHub API), and Lobste.rs (RSS). Each source gets a `source` column in `raw_stories`. Hype scores weighted by source authority (HN score vs Reddit upvotes are different scales).
 
 **Alert / digest system**
-Weekly email or Slack message when a keyword crosses the trending threshold. Configurable per-keyword subscriptions. Minimal implementation: `resend` or `smtplib` + a cron job that queries `keyword_velocity WHERE is_trending = true AND iso_week = last_week`.
+Weekly email or Slack message when a keyword crosses the trending threshold. Configurable per-keyword subscriptions. Minimal implementation: `resend` or `smtplib` + a cron job that queries `keyword_velocity WHERE is_trending = true AND week_start = last_week`.
 
 **Sentiment signal**
 HN comment data is accessible via the Algolia API (`/items/<story_id>`). Fetching top-level comments for trending stories and running a simple sentiment classifier (VADER or a small transformer) adds a "community sentiment" dimension to the hype score.

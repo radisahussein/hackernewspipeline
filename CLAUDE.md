@@ -61,6 +61,7 @@ Test locations:
 - `src/tests/test_aggregation.py` — weekly rollup SQL correctness
 - `src/tests/test_anomaly.py` — z-score, trending/crashing flags
 - `src/tests/test_dashboard.py` — Streamlit data layer (not UI)
+- `src/tests/test_rebuild.py` — rebuilding the derived tables: repeatable, rolls back on error
 
 Test rules:
 - One assertion per test when possible
@@ -172,11 +173,12 @@ e2e_data_pipeline/
     ├── ingestion/
     │   └── client.py      # fetch_stories() — windowed fetch from a start time to now
     ├── storage/
-    │   └── db.py          # DuckDBStore — schema, insert, query helpers
+    │   └── db.py          # DuckDBStore — raw_stories schema, derived table definitions, upsert
     ├── transforms/
-    │   ├── taxonomy.py    # TAXONOMY dict, AMBIGUOUS patterns
-    │   ├── detector.py    # detect_keywords(title, url)
+    │   ├── taxonomy.py    # TAXONOMY dict, AMBIGUOUS patterns, NOT_KEYWORDS phrases
+    │   ├── detector.py    # detect_keywords(title)
     │   ├── keyword_pipeline.py  # batch detection over raw_stories
+    │   ├── rebuild.py           # rebuilds every derived table in one transaction
     │   ├── tfidf_discovery.py   # emerging term detection
     │   ├── weekly_agg.py        # SQL rollup → weekly_mentions
     │   ├── hype_score.py        # 0–100 composite score
@@ -193,7 +195,8 @@ e2e_data_pipeline/
         ├── test_detector.py
         ├── test_aggregation.py
         ├── test_anomaly.py
-        └── test_dashboard.py
+        ├── test_dashboard.py
+        └── test_rebuild.py
 ```
 
 ---
@@ -202,9 +205,11 @@ e2e_data_pipeline/
 
 **DuckDB**: All state lives here. No in-memory state that survives a redeploy.
 
+**Derived tables**: `keyword_events`, `weekly_mentions` and `keyword_velocity` are rebuilt from `raw_stories` on every run, in one transaction (`transforms/rebuild.py`). Never update them in place. Weekly tables are keyed by `week_start`, the Monday that starts the ISO week.
+
 **Idempotency**: Stories are upserted on `story_id`: a refetch updates only `score`, `num_comments` and `fetched_at`. Stored titles, URLs and `created_at` never change, and no row is ever deleted. Running twice must produce the same result.
 
-**Ambiguous keywords**: `"Go"` and `"Rust"` use word-boundary regex with negative lookahead. Never match "going", "rusty", "go to". Test these explicitly.
+**Keyword matching**: Titles only, never URLs. A keyword spelled with a capital keeps its first letter's case (`Go` never matches "go wrong", `GitLab` matches "Gitlab"); React, LoRA, Neon and Solid match only their exact spelling; all-lowercase keywords match in any case. `"Go"` and `"R"` have full patterns in `AMBIGUOUS`. Add a phrase to `NOT_KEYWORDS` only when 10 or more stored titles hold it. Never match "going", "rusty", "go to". Test these explicitly.
 
 **No real API calls in tests**: Mock `httpx.AsyncClient` in all client tests. HN Algolia has a 10k req/hr limit — tests must not consume it.
 
@@ -236,4 +241,5 @@ pytest-asyncio = { optional = true }
 
 Run tests: `uv run pytest src/tests/ -v`
 Run dashboard: `uv run streamlit run src/dashboard/app.py`
+Rebuild the derived tables without fetching: `uv run python run_pipeline.py`
 Refetch every story since a date: `uv run python src/pipeline/flow.py --start 2024-05-18`
