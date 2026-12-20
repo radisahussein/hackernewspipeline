@@ -15,8 +15,8 @@ graph TD
     C --> D[Keyword Detection\ntaxonomy regex on titles]
     D --> E[keyword_events]
     E --> F[Weekly SQL Rollup\nweekly_mentions]
-    F --> G[Hype Score\n0.5×mentions + 0.3×weighted + 0.2×comments]
-    G --> H[Z-Score Anomaly\n12-week rolling avg]
+    F --> G[Hype Score\n0.5×mentions + 0.3×points + 0.2×comments, ranked per week]
+    G --> H[Z-Score Anomaly\nshare vs previous 12 weeks]
     H --> I[DuckDB]
     I --> J[Streamlit Dashboard\n3 tabs · cached queries]
 ```
@@ -30,9 +30,9 @@ graph TD
 | Async HTTP with retry | `src/ingestion/client.py` — exponential backoff on 429/5xx |
 | Idempotent ingestion | `src/storage/db.py` — bulk upsert on `story_id` that refreshes only points and comments |
 | Custom NLP pipeline | `src/transforms/detector.py` — word-boundary regex, false-positive guards |
-| Analytical SQL | `src/transforms/weekly_agg.py` — GROUP BY + window functions |
-| Composite scoring | `src/transforms/hype_score.py` — min-max normalization, weighted sum |
-| Statistical anomaly detection | `src/transforms/velocity.py` — z-score on 12-week rolling baseline |
+| Analytical SQL | `src/transforms/weekly_agg.py`, `velocity.py` — zero-filled week grid, window functions (`PERCENT_RANK`, `LAG`, rolling `AVG`/`STDDEV_SAMP`) |
+| Composite scoring | `src/transforms/weekly_agg.py` — percent-rank normalization, weighted sum |
+| Anomaly detection | `src/transforms/velocity.py` — z-score of weekly share against the previous 12 calendar weeks |
 | Emerging term discovery | `src/transforms/tfidf_discovery.py` — TF-IDF on weekly corpus |
 | Prod-grade orchestration | `src/pipeline/flow.py` — Prefect `@flow` + `@task` with quality gates |
 | Data-layer UI | `src/dashboard/app.py` — Streamlit with `@st.cache_data` |
@@ -42,31 +42,31 @@ graph TD
 
 ## How hype score works
 
-For each keyword in a given ISO week, three metrics are computed:
+For each keyword in each week (Monday to Sunday), three totals are computed:
 
-- **mention_count** — how many HN stories mentioned this keyword
-- **weighted_score** — average HN upvote score across those stories (community validation signal)
-- **avg_comments** — average comment count (engagement signal)
+- **mention_count** — how many HN stories mention the keyword in their title
+- **total_points** — the points of those stories added up (community validation signal)
+- **total_comments** — their comments added up (engagement signal)
 
-Each metric is min-max normalized to 0–100 *across all keywords that week* (so scores are relative, not absolute). The composite is:
+Each total is turned into a percent rank, 0–100, *among all keywords that week*, keywords with no stories included, so scores are relative to the week, not absolute. The composite is:
 
 ```
-hype_score = 0.5 × norm_mentions + 0.3 × norm_weighted_score + 0.2 × norm_avg_comments
+hype_score = 0.5 × rank(mention_count) + 0.3 × rank(total_points) + 0.2 × rank(total_comments)
 ```
 
-**Weight rationale:** Mentions dominate because volume is the primary signal for trend detection. Weighted score captures quality (a single viral post matters). Comments capture depth of discussion.
+**Weight rationale:** Mentions dominate because volume is the primary signal for trend detection. Points capture quality and comments capture depth of discussion. Ranks instead of min-max scaling mean one very frequent keyword cannot squash every other score, and a keyword with one viral story cannot outscore one with more stories and more points.
 
 ---
 
 ## Anomaly detection
 
-A keyword is flagged `is_trending = True` when its z-score exceeds 2.0:
+Anomalies are measured on a keyword's **share**: its stories divided by all stories that week, so a quiet week on Hacker News does not look like a crash. Each complete week is compared with the 12 calendar weeks before it, weeks in which the keyword had no stories counted as 0:
 
 ```
-z = (this_week_hype - rolling_avg_12w) / rolling_std_12w
+z = (share_this_week - mean_share_12w) / std_share_12w
 ```
 
-With a 12-week rolling window, `|z| > 2` means the keyword moved more than 2 standard deviations from its baseline — statistically significant. Historical example: the week of ChatGPT's launch (Nov 2022) shows `z > 6` for LLM/GPT in the data.
+A keyword is flagged `is_trending` when `z > 2` and `is_crashing` when `z < -2`, but only when this week or the previous week has 5 or more stories, so a single story never raises a flag. The week in progress is not scored. `change` is the plain difference in stories from the previous week.
 
 ---
 
@@ -105,9 +105,8 @@ src/
 │   ├── keyword_pipeline.py # Batch processor over raw_stories
 │   ├── rebuild.py         # Rebuilds every derived table in one transaction
 │   ├── tfidf_discovery.py  # Emerging term detection via TF-IDF
-│   ├── weekly_agg.py      # SQL rollup → weekly_mentions
-│   ├── hype_score.py      # Normalization + composite score
-│   └── velocity.py        # Z-score, velocity, trending/crashing flags
+│   ├── weekly_agg.py      # SQL rollup → weekly_mentions, with the hype score
+│   └── velocity.py        # SQL: weekly change, z-score, trending/crashing flags
 ├── pipeline/
 │   └── flow.py            # Prefect @flow — daily_pipeline()
 ├── dashboard/
@@ -122,11 +121,11 @@ src/
 ```sql
 raw_stories      (story_id PK, title, url, score, num_comments, created_at, fetched_at)
 keyword_events   (story_id, keyword)
-weekly_mentions  (keyword, week_start PK, mention_count, weighted_score, avg_comments, hype_score)
-keyword_velocity (keyword, week_start PK, velocity, rolling_avg, z_score, is_trending, is_crashing)
+weekly_mentions  (keyword, week_start PK, mention_count, share, total_points, total_comments, hype_score)
+keyword_velocity (keyword, week_start PK, change, baseline_share, baseline_share_std, baseline_mentions, z_score, is_trending, is_crashing)
 ```
 
-Only `raw_stories` carries over between runs. Each run rebuilds the other three tables from it in one transaction, so a change to the taxonomy or the scoring reaches every stored story, and a failed rebuild leaves the previous tables in place. `week_start` is the Monday that starts the ISO week, so a week that spans New Year is one week.
+Only `raw_stories` carries over between runs. Each run rebuilds the other three tables from it in one transaction, so a change to the taxonomy or the scoring reaches every stored story, and a failed rebuild leaves the previous tables in place. `week_start` is the Monday that starts the ISO week, so a week that spans New Year is one week. `weekly_mentions` holds every keyword for every week, with 0 for weeks without stories.
 
 ---
 
@@ -146,12 +145,11 @@ Only `raw_stories` carries over between runs. Each run rebuilds the other three 
 - **TF-IDF not wired into the daily pipeline.** `tfidf_discovery.py` is not called in `flow.py`. The Emerging Terms tab in the dashboard shows stale or empty data unless the discovery function is run manually.
 
 ### Scoring accuracy
-- **Hype scores are week-relative, not absolute.** Min-max normalization runs across keywords within a single week. A week where only one keyword has data scores it 50 regardless of volume. This makes cross-week score comparisons misleading for sparse keywords.
-- **Synthetic z-score fallback is a heuristic.** When rolling standard deviation is zero (flat baseline), `velocity.py` uses `pct_change * 4.0` as a proxy z-score. This is not statistically grounded and can produce false `is_trending` flags for low-activity keywords with sudden single-story spikes.
-- **12-week rolling window needs 12 weeks of data.** Newly added keywords show `z_score = 0` and never trend for their first 12 weeks in the dataset. The anomaly feed will be empty for any keyword added after backfill.
+- **Hype scores are week-relative, not absolute.** A score of 90 means the keyword ranked above most keywords that week, not that it had a given number of stories. Compare story counts across weeks, not scores.
+- **A keyword with no stories in the previous 12 weeks is never flagged.** Its baseline has no spread, so its z-score is undefined (NULL) however many stories it gets, as in MCP's first week (25 Nov 2024, 8 stories). Its `change` still shows the jump.
+- **Flags start after 12 weeks of data.** `keyword_velocity` begins with the 13th full week, because earlier weeks have no complete baseline.
 
 ### Architecture
-- **Row-by-row UPDATE in `hype_score.py`.** `compute_hype_scores` iterates over a DataFrame and fires one `UPDATE` per row. On large datasets this is slow. A single bulk `INSERT OR REPLACE` or `UPDATE FROM` would be significantly faster.
 - **No concurrent access guard.** DuckDB in file mode does not support concurrent writers. If the dashboard's read-only connection and the pipeline's write connection overlap, the pipeline will error. There is no lock file, queue, or retry on `database is locked`.
 - **Short-lived backup only.** A single `hn.duckdb` file holds all state. Each daily run keeps the database it downloaded as a workflow artifact for 7 days; there is no longer-term snapshot.
 
@@ -164,7 +162,6 @@ Only `raw_stories` carries over between runs. Each run rebuilds the other three 
 | Feature | Where | Notes |
 |---------|-------|-------|
 | Wire TF-IDF into daily pipeline | `flow.py` | Add `discover_emerging_terms(db, week)` as a `@task` after `rebuild_derived_tables` |
-| Bulk UPDATE in hype score | `hype_score.py` | Replace per-row UPDATE loop with a single `INSERT OR REPLACE` from a temp table |
 | Data freshness indicator | `dashboard/app.py` | Show "last updated: X hours ago" in the sidebar using `MAX(fetched_at)` |
 | `emerging_terms` in `SCHEMA_SQL` | `db.py` | Move table creation out of `tfidf_discovery.py` into the shared schema init |
 | `startup.sh` called from app.py | `dashboard/app.py` | Add `subprocess.run(["bash", "startup.sh"])` guard before first DB connect |

@@ -180,9 +180,8 @@ e2e_data_pipeline/
     │   ├── keyword_pipeline.py  # batch detection over raw_stories
     │   ├── rebuild.py           # rebuilds every derived table in one transaction
     │   ├── tfidf_discovery.py   # emerging term detection
-    │   ├── weekly_agg.py        # SQL rollup → weekly_mentions
-    │   ├── hype_score.py        # 0–100 composite score
-    │   └── velocity.py          # z-score, rolling avg, trending flags
+    │   ├── weekly_agg.py        # SQL rollup → weekly_mentions, with the 0–100 hype score
+    │   └── velocity.py          # SQL: weekly change, z-score, trending/crashing flags
     ├── pipeline/
     │   └── flow.py        # Prefect @flow — daily_pipeline()
     ├── dashboard/
@@ -205,7 +204,7 @@ e2e_data_pipeline/
 
 **DuckDB**: All state lives here. No in-memory state that survives a redeploy.
 
-**Derived tables**: `keyword_events`, `weekly_mentions` and `keyword_velocity` are rebuilt from `raw_stories` on every run, in one transaction (`transforms/rebuild.py`). Never update them in place. Weekly tables are keyed by `week_start`, the Monday that starts the ISO week.
+**Derived tables**: `keyword_events`, `weekly_mentions` and `keyword_velocity` are rebuilt from `raw_stories` on every run, in one transaction (`transforms/rebuild.py`). Never update them in place. Weekly tables are keyed by `week_start`, the Monday that starts the ISO week. `weekly_mentions` has a row for every keyword and every week from the first full week to the newest one, 0 mentions included.
 
 **Idempotency**: Stories are upserted on `story_id`: a refetch updates only `score`, `num_comments` and `fetched_at`. Stored titles, URLs and `created_at` never change, and no row is ever deleted. Running twice must produce the same result.
 
@@ -213,9 +212,9 @@ e2e_data_pipeline/
 
 **No real API calls in tests**: Mock `httpx.AsyncClient` in all client tests. HN Algolia has a 10k req/hr limit — tests must not consume it.
 
-**Hype score formula**: `0.5 × norm_mentions + 0.3 × norm_weighted_score + 0.2 × norm_avg_comments` — normalize each component 0–100 per week before combining.
+**Hype score formula**: `0.5 × rank(mentions) + 0.3 × rank(total points) + 0.2 × rank(total comments)`, where each rank is `PERCENT_RANK() × 100` among all keywords that week, so one outlier keyword or one viral story cannot set the scale.
 
-**Anomaly threshold**: `|z_score| > 2` on 12-week rolling average. `is_trending = z > 2`, `is_crashing = z < -2`.
+**Anomaly threshold**: `z = (share − mean) / std`, where share is the keyword's fraction of that week's stories and mean and sample std are taken over the previous 12 calendar weeks, zero weeks included; z is NULL when std is 0. `is_trending = z > 2`, `is_crashing = z < -2`, each only when this week or the previous week has 5 or more mentions. Only complete weeks are scored: the newest week is still in progress. `change` is mentions minus the previous week's mentions.
 
 **Streamlit caching**: All DuckDB query functions decorated with `@st.cache_data(ttl=3600)`.
 
