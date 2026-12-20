@@ -180,7 +180,7 @@
 5. Deploy from GitHub
 
 
-## a5b4d4a — 2026-12-20
+## cb21c4c — 2026-12-20
 **Done:** Locked dependencies (uv.lock, Python 3.12), made pytest find src, added a tests workflow, and removed scipy, scikit-learn, requirements.txt, the emerging-terms feature and the unused incremental fetch.
 **Next:** Make ingestion complete and protect the release database.
 
@@ -247,3 +247,11 @@
 ## bb8b3f9 — 2026-12-21
 **Done:** progress.md says the database is a release asset, not in Git LFS.
 **Next:** Ship the program's pull request.
+
+## 23acd0d — 2026-12-21
+**Done:** The README says which database its figures come from.
+**Next:** Fix the review findings.
+
+## 4cfba67…HEAD — 2026-12-21
+**Done:** Plural keywords count (LLMs, Transformers), Solid and Express are dropped, Unusual lists every flag, the chips and chart labels read well, the Measure control is gone, the flow closes its store, the workflow allows 60 minutes and the README numbers are recounted.
+**Next:** Ship the program's pull request, then start the daily workflow by hand so the release database gets the new schema.
