@@ -13,11 +13,11 @@ Counted on a copy of the production database (newest story 19 Dec 2026), rebuilt
 | | |
 |---|---|
 | Stories stored | 812,770, from 18 May 2024 to 19 Dec 2026 |
-| Keywords tracked | 134, in 6 categories |
-| Keyword mentions found in titles | 109,474, in 97,735 stories (12.0% of all stories) |
+| Keywords tracked | 132, in 6 categories |
+| Keyword mentions found in titles | 116,878, in 104,346 stories (12.8% of all stories) |
 | Weeks scored | 122 complete weeks, 12 Aug 2024 to the week of 7 Dec 2026 |
-| Keyword-weeks flagged | 3.21% trending (525), 0.59% crashing (96) |
-| Most mentioned keywords | Claude (10,842), LLM (9,397), Rust (7,472), OpenAI (7,183), Python (5,308) |
+| Keyword-weeks flagged | 3.42% trending (521), 0.66% crashing (101) |
+| Most mentioned keywords | LLM (15,888), Claude (10,842), Rust (7,472), OpenAI (7,183), Python (5,308) |
 
 ## How it works
 
@@ -29,9 +29,9 @@ flowchart LR
     D -->|"download, at most daily"| E["Streamlit Cloud<br/>dashboard"]
 ```
 
-Each run downloads `hn.duckdb`, fetches stories created since 3 days ago, rebuilds every derived table from `raw_stories` in one transaction and uploads the file again. Only `raw_stories` carries over between runs, so a change to the keyword list or the scoring reaches every stored story on the next run, and a failed rebuild leaves the previous tables in place.
+Each run downloads `hn.duckdb`, fetches stories created since the newest stored story, or 3 days ago if that is earlier, rebuilds every derived table from `raw_stories` in one transaction and uploads the file again. Only `raw_stories` carries over between runs, so a change to the keyword list or the scoring reaches every stored story on the next run, and a failed rebuild leaves the previous tables in place.
 
-**Detection.** A story counts for a keyword when its title names it (titles only, never URLs). Patterns match whole words. A keyword spelled with a capital keeps the case of its first letter (`Go` does not match "go wrong"; `GitLab` matches "Gitlab"), React, LoRA, Neon and Solid match only their exact spelling, and all-lowercase keywords match in any case. A few phrases that name something else ("Taylor Swift", "American Express") are removed first. A story can name several keywords.
+**Detection.** A story counts for a keyword when its title names it (titles only, never URLs). Patterns match whole words. A keyword spelled with a capital keeps the case of its first letter (`Go` does not match "go wrong"; `GitLab` matches "Gitlab"), React, LoRA and Neon match only their exact spelling, and all-lowercase keywords match in any case. All-caps and all-lowercase keywords also match their plural ("LLMs"). A few phrases that name something else ("Taylor Swift", "Franz Kafka") are removed first. A story can name several keywords.
 
 **Hype score.** For each keyword and week (Monday to Sunday, UTC) the pipeline sums stories, points and comments. Each total becomes a percent rank, 0 to 100, among all keywords that week, and `hype = 0.5 × rank(stories) + 0.3 × rank(points) + 0.2 × rank(comments)`. Ranks mean one outlier keyword or one viral story cannot set the scale. The score compares keywords within a week; it is not a count.
 
@@ -83,10 +83,10 @@ The dashboard runs on Streamlit Cloud with `src/dashboard/app.py` as the main fi
 
 - **Missing stories.** Before the fetch split its windows at Algolia's 1,000-hit cap, daily runs lost the stories past the cap: 395 hours since 18 May 2026 hold no stories at all, and 14-18 June 2026 is missing (none on 15-17 June). A manual run of the daily workflow with `start_date` 2026-05-18 refetches them.
 - **Counts freeze.** Points and comments of a story stop updating 3 days after it was posted.
-- **Titles only.** A story that names a technology only in its link or text is not counted, and a few ambiguous titles still match by accident ("to Render", "to Go").
+- **Titles only.** A story that names a technology only in its link or text is not counted, and some keywords that are also common words, such as Render, Railway, Neon, Temporal, Crystal, Remix and Posit, match many titles that name something else (3D rendering, railways, neon signs).
 - **Scores are relative.** A hype score of 90 means the keyword ranked above most keywords that week, not that it had a given number of stories.
 - **Some jumps cannot be flagged.** A keyword with no stories in the previous 12 weeks has no spread, so its z-score is undefined, as for MCP's first week (25 Nov 2024). Flags start at the 13th full week, 12 Aug 2024.
-- **Fixed keyword list.** The 134 keywords live in `src/transforms/taxonomy.py`; adding one is an edit and a rebuild.
+- **Fixed keyword list.** The 132 keywords live in `src/transforms/taxonomy.py`; adding one is an edit and a rebuild.
 
 ## Roadmap
 
