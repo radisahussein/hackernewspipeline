@@ -211,3 +211,11 @@
 ## fe90983 — 2026-12-21
 **Done:** README and CLAUDE.md describe the rebuild, title-only matching and week_start keys.
 **Next:** Replace the hype score and velocity computations, which the rebuild runs over every week for now.
+
+## ffd879a — 2026-12-21
+**Done:** weekly_mentions is a zero-filled keyword x week grid with share, total points, total comments and a percent-rank hype score, and keyword_velocity scores complete weeks on share against the previous 12 calendar weeks with a 5-story floor, each in one SQL statement.
+**Next:** Describe the new hype score and anomaly rule in CLAUDE.md and the README.
+
+## b718423 — 2026-12-21
+**Done:** CLAUDE.md and the README describe the percent-rank hype score, the share-based z-score, the change column and the new table columns.
+**Next:** Redesign the dashboard around stories per week and explained anomalies.
