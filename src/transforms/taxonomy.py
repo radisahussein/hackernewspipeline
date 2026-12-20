@@ -11,9 +11,9 @@ TAXONOMY: dict[str, list[str]] = {
     ],
     "Frameworks": [
         "Next.js", "FastAPI", "Django", "Rails", "Spring", "Svelte", "Remix",
-        "Astro", "Laravel", "Express", "NestJS", "Nuxt", "SvelteKit",
+        "Astro", "Laravel", "NestJS", "Nuxt", "SvelteKit",
         "Flask", "FastHTML", "Litestar", "Hono", "Elysia", "Bun",
-        "React", "Vue", "Angular", "Solid", "Qwik",
+        "React", "Vue", "Angular", "Qwik",
     ],
     "Tools": [
         "Docker", "Kubernetes", "Terraform", "dbt", "Kafka", "Airflow",
@@ -26,7 +26,7 @@ TAXONOMY: dict[str, list[str]] = {
         "LLM", "GPT", "Claude", "Gemini", "PyTorch", "JAX", "Ollama",
         "RAG", "fine-tuning", "TensorFlow", "Hugging Face", "Llama",
         "Mistral", "Whisper", "Stable Diffusion", "RLHF", "LoRA", "QLoRA",
-        "embeddings", "vector search", "transformer", "diffusion model",
+        "embedding", "vector search", "transformer", "diffusion model",
         "multimodal", "agentic", "MCP",
     ],
     "Platforms": [
@@ -48,8 +48,8 @@ AMBIGUOUS: dict[str, str] = {
     "R": r"(?<!\w)R(?=\s+(?i:language|programming|package|cran|tidyverse|\d))",
 }
 
-# Other capitalisations of these name something else: ReAct, LoRa radio, ARM NEON, SOLID principles.
-EXACT_CASE = {"React", "LoRA", "Neon", "Solid"}
+# Other capitalisations of these name something else: ReAct, LoRa radio, ARM NEON.
+EXACT_CASE = {"React", "LoRA", "Neon"}
 
 # Title Case phrases that hold a keyword but name something else, each found in 10 or more
 # stories. Detection removes them from a title first. "Gemini 4 Neon" is a Gemini model, and
@@ -58,7 +58,7 @@ NOT_KEYWORDS = re.compile(
     r"\b(?:Pok[eé]mon Go|Legion Go|Let(?:ting)? Go|Could Go|Will Go|You Go|Not Go"
     r"|Go Wrong|Go Public|Go After|Go Brr+|Go-To"
     r"|Taylor Swift|Jonathan Swift|Spring \d{4}|Spring Festival|Crystal Ball|Crystal Palace"
-    r"|Franz Kafka|American Express|PCI Express|Solid[- ]State|Asahi Remix|Claude Shannon"
+    r"|Franz Kafka|Asahi Remix|Claude Shannon"
     r"|Gemini Protocol|(?<=\d )Neon|(?-i:UV))\b",
     re.IGNORECASE,
 )
@@ -77,8 +77,13 @@ def _compile(kw: str) -> Pattern:
     if kw in AMBIGUOUS:
         return re.compile(AMBIGUOUS[kw])
     word = re.escape(kw) if kw in EXACT_CASE else rf"{re.escape(kw[0])}(?i:{re.escape(kw[1:])})"
-    # No end boundary after a symbol, so "C++20" still counts as C++.
-    end = r"(?!\w)" if kw[-1].isalnum() else ""
+    # No end boundary after a symbol, so "C++20" still counts as C++. An all-caps or
+    # all-lowercase keyword also matches its plural ("LLMs"); Title Case ones do not, so the
+    # verbs "Reacts" and "Renders" stay out.
+    if not kw[-1].isalnum():
+        end = ""
+    else:
+        end = r"s?(?!\w)" if kw.isupper() or kw.islower() else r"(?!\w)"
     return re.compile(rf"(?<!\w){word}{end}", re.IGNORECASE if kw.islower() else 0)
 
 

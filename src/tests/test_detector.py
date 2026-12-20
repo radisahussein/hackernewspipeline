@@ -169,9 +169,6 @@ def test_detect_r_not_matched_at_end_of_title():
     ("A Crystal Ball for Evolution", "Crystal"),
     ("How London's Crystal Palace was built quickly (2024)", "Crystal"),
     ("Franz Kafka was a great procrastinator (2013)", "Kafka"),
-    ("eBay to Stop Taking American Express Cards After Fee Dispute", "Express"),
-    ("PCI Express 7.0 official specifications released", "Express"),
-    ("Solid State Batteries Are Closer Than You Think [video]", "Solid"),
     ("Fedora Asahi Remix 41 is now available", "Remix"),
     ("Claude Shannon's randomness-guessing machine", "Claude"),
     ("Five Years of the Gemini Protocol", "Gemini"),
@@ -216,3 +213,17 @@ def test_detect_empty_title_returns_empty():
 def test_detect_unrelated_title_returns_empty():
     result = detect_keywords("My cat learned to open doors today")
     assert result == []
+
+
+@pytest.mark.parametrize("title, keyword", [
+    ("Fast groq-hosted LLMs vs. browser responsiveness", "LLM"),
+    ("How Transformers work", "transformer"),
+    ("Why diffusion models are slow", "diffusion model"),
+    ("Text embedding explained", "embedding"),
+])
+def test_detect_keywords_plural_or_singular_form_matches(title, keyword):
+    assert keyword in detect_keywords(title)
+
+
+def test_detect_keywords_title_case_plural_verb_does_not_match():
+    assert "React" not in detect_keywords("Everyone Reacts to the news")
