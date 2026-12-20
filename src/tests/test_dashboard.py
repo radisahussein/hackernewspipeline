@@ -80,7 +80,7 @@ def test_get_movers_keeps_six_biggest_each_way(db):
 
 
 def test_get_unusual_lists_every_flagged_keyword_once(db):
-    names = ["Rust", "Zig", "Go", "Deno", "Bun", "Nim"]
+    names = ["Rust", "Zig", "Go", "Kotlin", "Swift", "Ruby"]
     for i, name in enumerate(names):
         _week(db, name, 0, 5, z=10.0 - i, trending=True)
         for j in range(2):
