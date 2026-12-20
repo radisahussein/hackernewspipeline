@@ -291,3 +291,7 @@
 ## cd3670c — 2026-12-21
 **Done:** A page request that times out or loses its connection is retried on its own instead of failing the whole fetch.
 **Next:** After merge, run the daily workflow once by hand with start_date 2026-05-18.
+
+## e16b401 — 2026-12-21
+**Done:** The README counts the refetched published database, drops the missing-stories limitation and shows a new dashboard screenshot.
+**Next:** Merge the README update.
