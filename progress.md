@@ -235,3 +235,15 @@
 ## 1ac49fb — 2026-12-21
 **Done:** The README and CLAUDE.md describe the two views and the app's own database download, without the startup.sh steps.
 **Next:** Rewrite the README around the redesigned dashboard.
+
+## 263beb1 — 2026-12-21
+**Done:** CLAUDE.md names main as the base branch, the release asset as the database's home, the full layout and only working commands; the original plan and the Git LFS attributes are deleted.
+**Next:** Rewrite the README from the final code and numbers.
+
+## 2f7e038 — 2026-12-21
+**Done:** The README opens with what TechPulse answers, a dashboard screenshot and the tests badge, with a By the numbers table, a diagram, the formulas, Data, local setup, Deploy and the limitations that are still true.
+**Next:** Correct the Git LFS line in progress.md.
+
+## bb8b3f9 — 2026-12-21
+**Done:** progress.md says the database is a release asset, not in Git LFS.
+**Next:** Ship the program's pull request.
