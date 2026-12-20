@@ -156,7 +156,7 @@
 - Set up `startup.sh` for Streamlit Cloud (download pre-loaded DuckDB)
 - Write `README.md` with architecture diagram, screenshots placeholder, hype score explanation
 - Add `.streamlit/config.toml`
-- Add `.gitignore` and verify Git LFS tracking for `hn.duckdb`
+- Add `.gitignore` for build files and `*.duckdb`
 
 ## 0ecaffe — 2026-05-18
 **Done:** Added `.gitignore`, `.streamlit/config.toml` (dark theme), `startup.sh` (downloads DuckDB from `$DUCKDB_DOWNLOAD_URL` on Streamlit Cloud), and `README.md` with architecture Mermaid diagram, hype score explanation, anomaly detection rationale, and deploy instructions.
@@ -166,7 +166,7 @@
 
 ## Phase 6 complete — 2026-05-18
 **Done:**
-- `.gitignore`: excludes `.venv/`, `__pycache__/`, `*.duckdb` (except `hn.duckdb` via LFS)
+- `.gitignore`: excludes `.venv/`, `__pycache__/`, `*.duckdb` (the database is a release asset, not in Git)
 - `.streamlit/config.toml`: dark theme with brand colors
 - `startup.sh`: idempotent database download for Streamlit Cloud
 - `README.md`: full architecture diagram, skills table, hype score formula explanation, anomaly detection rationale, local dev instructions, DuckDB schema, deploy guide
