@@ -195,3 +195,19 @@
 ## f9d1ecf — 2026-12-21
 **Done:** The flow fails when raw_stories loses rows, and the daily workflow gains a concurrency group, a 7-day restore-point artifact and a start_date input.
 **Next:** Rebuild the derived tables every run with a title-only detector and calendar weeks.
+
+## 9a47769 — 2026-12-21
+**Done:** The store's DuckDB connection is public as `conn`, so transforms, the flow and tests stop reaching into a private attribute.
+**Next:** Detect keywords in titles only.
+
+## c447920 — 2026-12-21
+**Done:** Keywords are matched in titles only, with a first-letter case rule, exact spelling for React, LoRA, Neon and Solid, C++/C#/F# support and guards for Title Case phrases seen in 10 or more titles.
+**Next:** Rebuild every derived table from raw_stories on each run.
+
+## a5b7695 — 2026-12-21
+**Done:** Each run rebuilds keyword_events, weekly_mentions and keyword_velocity from raw_stories in one transaction, keyed by week_start (the Monday of the ISO week), and the flow is fetch, rebuild, quality checks.
+**Next:** Update the README and CLAUDE.md.
+
+## fe90983 — 2026-12-21
+**Done:** README and CLAUDE.md describe the rebuild, title-only matching and week_start keys.
+**Next:** Replace the hype score and velocity computations, which the rebuild runs over every week for now.
