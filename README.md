@@ -8,16 +8,16 @@ TechPulse answers which languages, tools and AI names Hacker News is talking abo
 
 ## By the numbers
 
-Counted on a copy of the production database (newest story 19 Dec 2026), rebuilt with the code in this repository.
+Counted on the published database (newest story 20 Dec 2026).
 
 | | |
 |---|---|
-| Stories stored | 812,770, from 18 May 2024 to 19 Dec 2026 |
+| Stories stored | 839,970, from 18 May 2024 to 20 Dec 2026 |
 | Keywords tracked | 132, in 6 categories |
-| Keyword mentions found in titles | 116,878, in 104,346 stories (12.8% of all stories) |
+| Keyword mentions found in titles | 121,461, in 108,409 stories (12.9% of all stories) |
 | Weeks scored | 122 complete weeks, 12 Aug 2024 to the week of 7 Dec 2026 |
-| Keyword-weeks flagged | 3.24% trending (521), 0.63% crashing (101) |
-| Most mentioned keywords | LLM (15,888), Claude (10,842), Rust (7,472), OpenAI (7,183), Python (5,308) |
+| Keyword-weeks flagged | 3.30% trending (531), 0.63% crashing (101) |
+| Most mentioned keywords | LLM (16,521), Claude (11,402), Rust (7,792), OpenAI (7,412), Python (5,471) |
 
 ## How it works
 
@@ -81,7 +81,6 @@ The dashboard runs on Streamlit Cloud with `src/dashboard/app.py` as the main fi
 
 ## Known limitations
 
-- **Missing stories.** Before the fetch split its windows at Algolia's 1,000-hit cap, daily runs lost the stories past the cap: 395 hours since 18 May 2026 hold no stories at all, and 14-18 June 2026 is missing (none on 15-17 June). A manual run of the daily workflow with `start_date` 2026-05-18 refetches them.
 - **Counts freeze.** Points and comments of a story stop updating 3 days after it was posted.
 - **Titles only.** A story that names a technology only in its link or text is not counted, and some keywords that are also common words, such as Render, Railway, Neon, Temporal, Crystal, Remix and Posit, match many titles that name something else (3D rendering, railways, neon signs).
 - **Scores are relative.** A hype score of 90 means the keyword ranked above most keywords that week, not that it had a given number of stories.
