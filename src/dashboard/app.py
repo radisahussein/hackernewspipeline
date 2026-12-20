@@ -1,8 +1,13 @@
 """TechPulse dashboard: which tech names Hacker News talks about, week by week."""
 import datetime
 import functools
+import logging
+import os
 import re
+import shutil
 import sys
+import time
+import urllib.request
 from pathlib import Path
 
 import altair as alt
@@ -13,6 +18,8 @@ import streamlit as st
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from storage.db import DEFAULT_DB_PATH, DERIVED_SQL, SCHEMA_SQL
 from transforms.taxonomy import KEYWORD_TO_CATEGORY, TAXONOMY
+
+log = logging.getLogger(__name__)
 
 DB_PATH = str(DEFAULT_DB_PATH)
 REPO_URL = "https://github.com/radisahussein/hackernewspipeline"
@@ -52,8 +59,37 @@ def _usable(path: str) -> bool:
         return False
 
 
+@st.cache_resource(ttl=3600, show_spinner="Downloading the latest data...")
+def _download(url: str) -> None:
+    """Replace the database with the published one if that one is usable. Cached for an hour,
+    so a failed or unusable download is tried at most once an hour per process."""
+    # A release page URL names the tag; the file sits under releases/download/<tag>/.
+    url = re.sub(r"/releases/tag/([^/]+)$", r"/releases/download/\1/hn.duckdb", url)
+    part = Path(DB_PATH).with_suffix(".download.duckdb")
+    try:
+        with urllib.request.urlopen(url, timeout=300) as response, open(part, "wb") as out:
+            shutil.copyfileobj(response, out)
+        if _usable(str(part)):
+            # A rename never leaves a half-written file under the name readers open.
+            os.replace(part, DB_PATH)
+            st.cache_data.clear()
+        else:
+            log.warning("Downloaded database from %s lacks the current schema", url)
+    except OSError as e:
+        log.warning("Database download from %s failed: %s", url, e)
+    finally:
+        part.unlink(missing_ok=True)
+
+
 def _db_ready() -> bool:
-    return _usable(DB_PATH)
+    """Refresh the database when it is missing, unreadable, on an old schema or a day old,
+    if DUCKDB_DOWNLOAD_URL says where from; True when a usable database is in place."""
+    url = os.getenv("DUCKDB_DOWNLOAD_URL")
+    usable = _usable(DB_PATH)
+    if url and not (usable and time.time() - os.path.getmtime(DB_PATH) < 86400):
+        _download(url)
+        usable = _usable(DB_PATH)
+    return usable
 
 
 def _connect() -> duckdb.DuckDBPyConnection:

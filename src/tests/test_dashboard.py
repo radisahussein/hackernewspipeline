@@ -1,4 +1,5 @@
 """Tests for the dashboard's data layer and database refresh — no Streamlit UI."""
+import os
 from datetime import date, datetime, timedelta
 
 import duckdb
@@ -151,16 +152,65 @@ def _db_file(path, sql):
 
 @pytest.fixture
 def local_db(tmp_path, monkeypatch):
-    """An old-schema hn.duckdb (raw_stories only) the app would read."""
+    """An old-schema hn.duckdb (raw_stories only) the app would read, with no download set."""
     path = _db_file(tmp_path / "hn.duckdb", SCHEMA_SQL)
     monkeypatch.setattr(app, "DB_PATH", str(path))
-    return path
+    monkeypatch.delenv("DUCKDB_DOWNLOAD_URL", raising=False)
+    app._download.clear()
+    yield path
+    app._download.clear()
 
 
 def test_db_ready_old_schema_without_download_is_not_ready(local_db):
     assert app._db_ready() is False
 
 
+def test_db_ready_old_schema_replaced_by_usable_download(local_db, tmp_path, monkeypatch):
+    published = _db_file(tmp_path / "published.duckdb", SCHEMA_SQL + DERIVED_SQL)
+    monkeypatch.setenv("DUCKDB_DOWNLOAD_URL", published.as_uri())
+    assert app._db_ready() is True
+
+
+def _age(path, days):
+    then = datetime.now().timestamp() - days * 86400
+    os.utime(path, (then, then))
+
+
+def _published_with_one_story(tmp_path, monkeypatch):
+    published = _db_file(tmp_path / "published.duckdb", SCHEMA_SQL + DERIVED_SQL +
+                         "INSERT INTO raw_stories (story_id, title) VALUES (1, 'Rust 2.0')")
+    monkeypatch.setenv("DUCKDB_DOWNLOAD_URL", published.as_uri())
+
+
+def _stories(path):
+    with duckdb.connect(str(path), read_only=True) as con:
+        return con.execute("SELECT COUNT(*) FROM raw_stories").fetchone()[0]
+
+
+def test_db_ready_unusable_download_keeps_usable_file(local_db, tmp_path, monkeypatch):
+    _db_file(local_db, DERIVED_SQL)
+    _age(local_db, 2)
+    old = _db_file(tmp_path / "old.duckdb", SCHEMA_SQL)
+    monkeypatch.setenv("DUCKDB_DOWNLOAD_URL", old.as_uri())
+    assert app._db_ready() is True
+
+
+def test_db_ready_usable_file_over_a_day_old_is_replaced(local_db, tmp_path, monkeypatch):
+    _db_file(local_db, DERIVED_SQL)
+    _age(local_db, 2)
+    _published_with_one_story(tmp_path, monkeypatch)
+    app._db_ready()
+    assert _stories(local_db) == 1
+
+
+def test_db_ready_usable_file_under_a_day_old_is_kept(local_db, tmp_path, monkeypatch):
+    _db_file(local_db, DERIVED_SQL)
+    _published_with_one_story(tmp_path, monkeypatch)
+    app._db_ready()
+    assert _stories(local_db) == 0
+
+
 def test_db_ready_missing_file_is_not_ready(tmp_path, monkeypatch):
     monkeypatch.setattr(app, "DB_PATH", str(tmp_path / "hn.duckdb"))
+    monkeypatch.delenv("DUCKDB_DOWNLOAD_URL", raising=False)
     assert app._db_ready() is False
