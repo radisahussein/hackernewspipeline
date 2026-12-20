@@ -1,123 +1,166 @@
-"""Tests for dashboard query layer — no Streamlit UI, just the data functions."""
-import sys
-from datetime import date
-from pathlib import Path
+"""Tests for the dashboard's data layer and database refresh — no Streamlit UI."""
+from datetime import date, datetime, timedelta
 
+import duckdb
 import pytest
 
-from storage.db import DERIVED_SQL, DuckDBStore
+import dashboard.app as app
+from storage.db import DERIVED_SQL, SCHEMA_SQL, DuckDBStore
+from transforms.rebuild import rebuild
 
-# Patch DEFAULT_DB_PATH before importing dashboard so it doesn't open hn.duckdb
-import storage.db as _db_mod
-
-_ORIG_DEFAULT = _db_mod.DEFAULT_DB_PATH
-
-WEEK = date(2024, 1, 15)
 PREVIOUS_WEEK = date(2024, 1, 8)
+WEEK = date(2024, 1, 15)
 IN_PROGRESS_WEEK = date(2024, 1, 22)
 
 
-@pytest.fixture(autouse=True)
-def patch_db_path(tmp_path, monkeypatch):
-    """Redirect dashboard queries to a fresh in-memory store for each test."""
-    _store = DuckDBStore(db_path=":memory:")
-    _store.conn.execute(DERIVED_SQL)
-    _populate_test_data(_store)
-    # dashboard functions use _connect() which opens DB_PATH — patch module-level constant
-    import dashboard.app as app_mod
-    monkeypatch.setattr(app_mod, "DB_PATH", ":memory:")
-    # Monkey-patch _connect to return the in-memory connection
-    monkeypatch.setattr(app_mod, "_connect", lambda: _store.conn)
-    yield _store
-    _store.close()
+@pytest.fixture
+def db(monkeypatch):
+    """An in-memory store the dashboard's queries read through their own cursor."""
+    store = DuckDBStore(db_path=":memory:")
+    store.conn.execute(DERIVED_SQL)
+    monkeypatch.setattr(app, "_connect", lambda: store.conn.cursor())
+    yield store
+    store.close()
 
 
-def _populate_test_data(db: DuckDBStore) -> None:
-    # Rust stories from Monday to Friday, so the anomaly feed has to match a whole week, not a day
-    for i in range(1, 6):
-        db.conn.execute(
-            "INSERT INTO raw_stories (story_id, title, score, num_comments, created_at) VALUES (?, ?, ?, ?, ?)",
-            [i, f"Story about Rust {i}", 100 * i, 10 * i, f"2024-01-{14 + i} 10:00:00"],
-        )
-        db.conn.execute("INSERT INTO keyword_events (story_id, keyword) VALUES (?, ?)", [i, "Rust"])
-
-    db.conn.executemany(
-        "INSERT INTO weekly_mentions (keyword, week_start, mention_count, share, total_points, total_comments, hype_score) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        [
-            ["Rust", PREVIOUS_WEEK, 2, 0.02, 400, 40, 50.0],
-            ["Rust", WEEK, 5, 0.05, 1500, 150, 75.0],
-            ["Python", WEEK, 3, 0.03, 450, 45, 45.0],
-            # The newest week is in progress, so it has no keyword_velocity rows yet.
-            ["Rust", IN_PROGRESS_WEEK, 1, 0.01, 10, 1, 60.0],
-        ],
+def _week(db, keyword, previous, stories, z=0.0, trending=False, crashing=False):
+    """One keyword's stories in the previous and the scored week, as the rebuild stores them."""
+    db.conn.execute(
+        "INSERT INTO weekly_mentions (keyword, week_start, mention_count, hype_score) VALUES (?, ?, ?, 50), (?, ?, ?, 50)",
+        [keyword, PREVIOUS_WEEK, previous, keyword, WEEK, stories],
     )
-    db.conn.executemany(
-        "INSERT INTO keyword_velocity (keyword, week_start, change, baseline_share, baseline_share_std, baseline_mentions, z_score, is_trending, is_crashing) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [
-            ["Rust", WEEK, 3, 0.01, 0.016, 1.0, 2.5, True, False],
-            ["Python", WEEK, -1, 0.035, 0.017, 3.5, -0.3, False, False],
-        ],
+    db.conn.execute(
+        "INSERT INTO keyword_velocity (keyword, week_start, change, baseline_mentions, z_score, is_trending, is_crashing)"
+        " VALUES (?, ?, ?, 1.0, ?, ?, ?)",
+        [keyword, WEEK, stories - previous, z, trending, crashing],
     )
 
 
-def test_get_trending_keywords_returns_list_of_dicts(patch_db_path):
-    import dashboard.app as app
-    result = app.get_trending_keywords.__wrapped__(WEEK)
-    assert isinstance(result, list)
-    assert len(result) > 0
-    assert "keyword" in result[0]
-    assert "change" in result[0]
-    assert "hype_score" in result[0]
+def _story(db, story_id, keyword, created_at, score=10):
+    db.conn.execute(
+        "INSERT INTO raw_stories (story_id, title, score, num_comments, created_at) VALUES (?, ?, ?, 1, ?)",
+        [story_id, f"{keyword} story {story_id}", score, created_at],
+    )
+    db.conn.execute("INSERT INTO keyword_events VALUES (?, ?)", [story_id, keyword])
 
 
-def test_get_trending_keywords_ordered_by_change_desc(patch_db_path):
-    import dashboard.app as app
-    result = app.get_trending_keywords.__wrapped__(WEEK)
-    changes = [r["change"] for r in result]
-    assert changes == sorted(changes, reverse=True)
+# ── This week ─────────────────────────────────────────────────────────────────
+
+def test_get_movers_companies_lists_each_keyword_once_with_signed_change(db):
+    for row in [("HashiCorp", 0, 19), ("Anthropic", 52, 61), ("Databricks", 5, 0),
+                ("OpenAI", 71, 50), ("Snowflake", 7, 7), ("Python", 10, 30)]:
+        _week(db, *row)
+    movers = app.get_movers.__wrapped__(WEEK, "Companies")
+    assert list(zip(movers["keyword"], movers["label"])) == [
+        ("HashiCorp", "+19 (0 → 19)"),
+        ("Anthropic", "+9 (52 → 61)"),
+        ("Databricks", "-5 (5 → 0)"),
+        ("OpenAI", "-21 (71 → 50)"),
+    ]
 
 
-def test_get_hype_cycle_returns_dataframe_with_expected_keys(patch_db_path):
-    import dashboard.app as app
-    df = app.get_hype_cycle.__wrapped__("Rust", n_weeks=12)
-    assert not df.empty
-    assert "week_start" in df.columns
-    assert "hype_score" in df.columns
-    assert df["hype_score"].notna().all()
+def test_get_movers_keyword_under_five_stories_in_both_weeks_left_out(db):
+    _week(db, "Posit", 2, 4)
+    _week(db, "Confluent", 5, 1)
+    assert app.get_movers.__wrapped__(WEEK, "All")["keyword"].tolist() == ["Confluent"]
 
 
-def test_get_hype_cycle_respects_n_weeks_limit(patch_db_path):
-    import dashboard.app as app
-    df = app.get_hype_cycle.__wrapped__("Rust", n_weeks=12)
-    assert len(df) <= 12
+def test_get_movers_keeps_six_biggest_each_way(db):
+    risers = ["Python", "Rust", "Go", "Zig", "Kotlin", "Swift", "Ruby", "Java"]
+    fallers = ["Docker", "Kubernetes", "Terraform", "Kafka", "Airflow", "Helm", "Ansible", "Pulumi"]
+    for i, (up, down) in enumerate(zip(risers, fallers)):
+        _week(db, up, 20, 21 + i)
+        _week(db, down, 20, 19 - i)
+    movers = app.get_movers.__wrapped__(WEEK, "All")
+    assert movers["keyword"].tolist() == [
+        "Java", "Ruby", "Swift", "Kotlin", "Zig", "Go",
+        "Terraform", "Kafka", "Airflow", "Helm", "Ansible", "Pulumi",
+    ]
 
 
-def test_get_available_keywords_returns_sorted_list(patch_db_path):
-    import dashboard.app as app
-    keywords = app.get_available_keywords.__wrapped__()
-    assert isinstance(keywords, list)
-    assert len(keywords) >= 2
-    assert keywords == sorted(keywords)
+def test_get_unusual_lists_each_flagged_keyword_once_before_the_limit(db):
+    _week(db, "Rust", 2, 6, z=5.0, trending=True)
+    _week(db, "Zig", 0, 5, z=3.0, trending=True)
+    for i in range(6):
+        _story(db, 100 + i, "Rust", datetime(2024, 1, 15 + i, 10), score=500 + i)
+    _story(db, 200, "Zig", datetime(2024, 1, 16, 10), score=1)
+    assert app.get_unusual.__wrapped__(WEEK, "All")["keyword"].tolist() == ["Rust", "Zig"]
 
 
-def test_get_latest_week_returns_newest_complete_week(patch_db_path):
-    import dashboard.app as app
-    assert app.get_latest_week.__wrapped__() == WEEK
+def test_get_unusual_top_story_comes_from_that_week(db):
+    _week(db, "Rust", 2, 5, z=5.0, trending=True)
+    _story(db, 1, "Rust", datetime(2024, 1, 14, 23), score=900)  # Sunday of the week before
+    _story(db, 2, "Rust", datetime(2024, 1, 21, 23), score=50)   # Sunday of this week
+    _story(db, 3, "Rust", datetime(2024, 1, 15, 0), score=40)
+    assert app.get_unusual.__wrapped__(WEEK, "All")["story_id"].tolist() == [2]
 
 
-def test_get_anomaly_feed_stories_on_every_day_of_week_listed(patch_db_path):
-    import dashboard.app as app
-    df = app.get_anomaly_feed.__wrapped__(WEEK)
-    assert sorted(df["story_id"]) == [1, 2, 3, 4, 5]
+def test_get_unusual_lists_crashing_keyword_with_no_stories(db):
+    _week(db, "Swift", 9, 0, z=-3.0, crashing=True)
+    assert app.get_unusual.__wrapped__(WEEK, "All")["keyword"].tolist() == ["Swift"]
 
 
-def test_get_pipeline_metadata_returns_count(patch_db_path):
-    import dashboard.app as app
-    meta = app.get_pipeline_metadata.__wrapped__()
-    assert meta["total_stories"] == 5
+def test_get_overview_week_is_latest_complete_week(db):
+    _week(db, "Rust", 2, 5)
+    db.conn.execute("INSERT INTO weekly_mentions (keyword, week_start, mention_count) VALUES ('Rust', ?, 1)",
+                    [IN_PROGRESS_WEEK])
+    assert app.get_overview.__wrapped__()["week"].date() == WEEK
 
 
-def test_get_hype_cycle_unknown_keyword_returns_empty(patch_db_path):
-    import dashboard.app as app
-    df = app.get_hype_cycle.__wrapped__("Nonexistent_Tech_9999", n_weeks=12)
-    assert df.empty
+# ── Trends ────────────────────────────────────────────────────────────────────
+
+def test_get_trend_sparse_keyword_has_every_week_with_zeros(db):
+    monday = datetime(2024, 1, 1, 12)
+    stories = [{"story_id": i, "title": f"Rust news {i}", "created_at": monday + timedelta(weeks=i)}
+               for i in range(8)]
+    stories += [{"story_id": 100 + w, "title": "Zig 0.13 released", "created_at": monday + timedelta(weeks=w)}
+                for w in (1, 5)]
+    for story in stories:
+        story.update(url=None, score=1, num_comments=0)
+    db.upsert_stories(stories)
+    rebuild(db)
+    trend = app.get_trend.__wrapped__(("Zig",), date(2024, 1, 1))
+    assert list(zip(trend["week_start"].dt.date, trend["stories"])) == [
+        (date(2024, 1, 1) + timedelta(weeks=w), 1 if w in (1, 5) else 0) for w in range(8)
+    ]
+
+
+def test_get_keywords_category_most_stories_first(db):
+    _week(db, "Python", 5, 10)
+    _week(db, "Rust", 5, 30)
+    _week(db, "Claude", 90, 90)
+    assert app.get_keywords.__wrapped__("Languages") == ["Rust", "Python"]
+
+
+def test_colour_slots_adding_keyword_keeps_existing_colours():
+    assert app._colour_slots({"Rust": 0, "Go": 1}, ["Rust", "Go", "Zig"], 6) == {"Rust": 0, "Go": 1, "Zig": 2}
+
+
+def test_colour_slots_removing_keyword_keeps_the_others_and_frees_its_slot():
+    slots = app._colour_slots({"Rust": 0, "Go": 1, "Zig": 2}, ["Rust", "Zig", "C++"], 6)
+    assert slots == {"Rust": 0, "Zig": 2, "C++": 1}
+
+
+# ── Database refresh ──────────────────────────────────────────────────────────
+
+def _db_file(path, sql):
+    with duckdb.connect(str(path)) as con:
+        con.execute(sql)
+    return path
+
+
+@pytest.fixture
+def local_db(tmp_path, monkeypatch):
+    """An old-schema hn.duckdb (raw_stories only) the app would read."""
+    path = _db_file(tmp_path / "hn.duckdb", SCHEMA_SQL)
+    monkeypatch.setattr(app, "DB_PATH", str(path))
+    return path
+
+
+def test_db_ready_old_schema_without_download_is_not_ready(local_db):
+    assert app._db_ready() is False
+
+
+def test_db_ready_missing_file_is_not_ready(tmp_path, monkeypatch):
+    monkeypatch.setattr(app, "DB_PATH", str(tmp_path / "hn.duckdb"))
+    assert app._db_ready() is False

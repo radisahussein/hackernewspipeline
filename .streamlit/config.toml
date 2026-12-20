@@ -2,9 +2,23 @@
 headless = true
 port = 8501
 
+[client]
+toolbarMode = "viewer"
+
 [theme]
 base = "dark"
-primaryColor = "#FF6B35"
+# Streamlit draws the keyboard focus ring in this colour at half opacity; this orange keeps
+# that ring above 3:1 against the background.
+primaryColor = "#FFA463"
 backgroundColor = "#0E1117"
-secondaryBackgroundColor = "#1E2130"
+secondaryBackgroundColor = "#161B22"
 textColor = "#FAFAFA"
+borderColor = "#2A303B"
+baseRadius = "0.5rem"
+headingFontSizes = ["2rem", "1.375rem", "1.125rem"]
+paddingTop = "0.5rem"
+greenColor = "#3FB950"
+redColor = "#F85149"
+# One colour per selected keyword on the trend chart, in an order whose neighbours stay
+# distinct for colour-blind readers.
+chartCategoricalColors = ["#338CED", "#E76624", "#00A888", "#D28E05", "#E24D8B", "#9887EF"]
