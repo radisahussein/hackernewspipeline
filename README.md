@@ -8,7 +8,7 @@ TechPulse answers which languages, tools and AI names Hacker News is talking abo
 
 ## By the numbers
 
-Counted on the production database, rebuilt with the code in this repository.
+Counted on a copy of the production database (newest story 19 Dec 2026), rebuilt with the code in this repository.
 
 | | |
 |---|---|
