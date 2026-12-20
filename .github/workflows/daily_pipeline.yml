@@ -4,6 +4,16 @@ on:
   schedule:
     - cron: "0 6 * * *"  # 06:00 UTC daily
   workflow_dispatch:      # manual trigger from GitHub UI
+    inputs:
+      start_date:
+        description: "Refetch every story created since this UTC date (YYYY-MM-DD). Leave empty for a normal run."
+        required: false
+        type: string
+
+# Runs never overlap: each downloads, updates and re-uploads the same release asset.
+concurrency:
+  group: daily-pipeline
+  cancel-in-progress: false
 
 permissions:
   contents: write  # needed to push last_pipeline_run.txt and upload release asset
@@ -35,8 +45,17 @@ jobs:
             --output hn.duckdb \
             --clobber
 
+      - name: Keep the downloaded DB as a restore point
+        uses: actions/upload-artifact@v4
+        with:
+          name: hn-duckdb-before-run
+          path: hn.duckdb
+          retention-days: 7
+
       - name: Run pipeline
-        run: uv run python src/pipeline/flow.py
+        env:
+          START_DATE: ${{ inputs.start_date }}
+        run: uv run python src/pipeline/flow.py ${START_DATE:+--start "$START_DATE"}
 
       - name: Upload updated DB to release
         env:

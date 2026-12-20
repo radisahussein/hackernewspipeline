@@ -146,7 +146,7 @@ keyword_velocity (keyword, iso_week PK, velocity, rolling_avg, z_score, is_trend
 ## Known limitations
 
 ### Data coverage
-- **Algolia 1000-hit cap.** Backfill uses 12h windows (~150–250 stories each). High-volume periods (major product launches, HN front-page surges) can still hit the cap and silently drop stories. The code warns but does not auto-subdivide the window to recover the missing slice.
+- **Stories lost before the windowed fetch.** Until the fetch moved to 6-hour windows that split at Algolia's 1,000-hit cap, daily runs lost the stories past the cap (about 490 hours from May to December 2026), and no stories exist for 14-18 June 2026. Running the daily workflow once with `start_date` 2026-05-18 refetches them.
 - **Taxonomy is static.** The 150+ keyword list in `taxonomy.py` requires a manual edit to add new terms. TF-IDF discovery (`tfidf_discovery.py`) surfaces candidates but there is no automated promotion path — a human has to copy terms into the taxonomy.
 - **TF-IDF not wired into the daily pipeline.** `tfidf_discovery.py` is not called in `flow.py`. The Emerging Terms tab in the dashboard shows stale or empty data unless the discovery function is run manually.
 
@@ -159,7 +159,7 @@ keyword_velocity (keyword, iso_week PK, velocity, rolling_avg, z_score, is_trend
 - **`db._conn` is exposed.** Transforms access the raw DuckDB connection directly (`db._conn.execute(...)`) instead of going through `DuckDBStore` methods. This couples the transform layer to the storage implementation and makes it harder to swap backends or test transforms in isolation.
 - **Row-by-row UPDATE in `hype_score.py`.** `compute_hype_scores` iterates over a DataFrame and fires one `UPDATE` per row. On large datasets this is slow. A single bulk `INSERT OR REPLACE` or `UPDATE FROM` would be significantly faster.
 - **No concurrent access guard.** DuckDB in file mode does not support concurrent writers. If the dashboard's read-only connection and the pipeline's write connection overlap, the pipeline will error. There is no lock file, queue, or retry on `database is locked`.
-- **No DB backup.** A single `hn.duckdb` file holds all state. No snapshot, no WAL archival, no point-in-time recovery.
+- **Short-lived backup only.** A single `hn.duckdb` file holds all state. Each daily run keeps the database it downloaded as a workflow artifact for 7 days; there is no longer-term snapshot.
 
 ---
 

@@ -56,6 +56,7 @@ Write tests before or immediately after implementing. Never skip.
 Test locations:
 - `src/tests/test_client.py` — HN API client, fetch windows, cap split, retry
 - `src/tests/test_storage.py` — DuckDBStore upsert and fetch start time
+- `src/tests/test_flow.py` — the flow's quality checks
 - `src/tests/test_detector.py` — keyword detection, false positive cases
 - `src/tests/test_aggregation.py` — weekly rollup SQL correctness
 - `src/tests/test_anomaly.py` — z-score, trending/crashing flags
@@ -188,6 +189,7 @@ e2e_data_pipeline/
         ├── conftest.py
         ├── test_client.py
         ├── test_storage.py
+        ├── test_flow.py
         ├── test_detector.py
         ├── test_aggregation.py
         ├── test_anomaly.py
