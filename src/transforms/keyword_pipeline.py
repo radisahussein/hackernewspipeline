@@ -1,12 +1,8 @@
 """Keyword detection over every stored story title."""
-import logging
-
 import pandas as pd
 
 from storage.db import DuckDBStore
 from transforms.detector import detect_keywords
-
-log = logging.getLogger(__name__)
 
 
 def run_keyword_pipeline(db: DuckDBStore) -> int:
@@ -17,5 +13,4 @@ def run_keyword_pipeline(db: DuckDBStore) -> int:
         columns=["story_id", "keyword"],
     )
     db.conn.execute("INSERT INTO keyword_events SELECT story_id, keyword FROM events")
-    log.info("keyword_pipeline: %d stories, %d keyword events", len(stories), len(events))
     return len(events)

@@ -1,9 +1,5 @@
 """Weekly rollup: keyword_events + raw_stories → weekly_mentions, with the hype score."""
-import logging
-
 from storage.db import DuckDBStore
-
-log = logging.getLogger(__name__)
 
 
 def run_weekly_aggregation(db: DuckDBStore) -> int:
@@ -51,5 +47,4 @@ def run_weekly_aggregation(db: DuckDBStore) -> int:
         WINDOW w AS (PARTITION BY week_start)
     """)
     count = db.row_count("weekly_mentions")
-    log.info("weekly_agg: rows=%d", count)
     return count

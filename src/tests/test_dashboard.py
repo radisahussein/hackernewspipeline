@@ -79,13 +79,13 @@ def test_get_movers_keeps_six_biggest_each_way(db):
     ]
 
 
-def test_get_unusual_lists_each_flagged_keyword_once_before_the_limit(db):
-    _week(db, "Rust", 2, 6, z=5.0, trending=True)
-    _week(db, "Zig", 0, 5, z=3.0, trending=True)
-    for i in range(6):
-        _story(db, 100 + i, "Rust", datetime(2024, 1, 15 + i, 10), score=500 + i)
-    _story(db, 200, "Zig", datetime(2024, 1, 16, 10), score=1)
-    assert app.get_unusual.__wrapped__(WEEK, "All")["keyword"].tolist() == ["Rust", "Zig"]
+def test_get_unusual_lists_every_flagged_keyword_once(db):
+    names = ["Rust", "Zig", "Go", "Deno", "Bun", "Nim"]
+    for i, name in enumerate(names):
+        _week(db, name, 0, 5, z=10.0 - i, trending=True)
+        for j in range(2):
+            _story(db, 100 * i + j, name, datetime(2024, 1, 16 + j, 10), score=j)
+    assert app.get_unusual.__wrapped__(WEEK, "All")["keyword"].tolist() == names
 
 
 def test_get_unusual_top_story_comes_from_that_week(db):

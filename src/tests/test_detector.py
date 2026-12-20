@@ -126,10 +126,6 @@ def test_detect_neon_not_matched_arm_neon():
     assert "Neon" not in detect_keywords("Checking whether an ARM NEON register is zero")
 
 
-def test_detect_solid_not_matched_solid_principles():
-    assert "Solid" not in detect_keywords("The SOLID Principles illustrated using Clojure code examples [video]")
-
-
 def test_detect_jax_other_capitalisation_gives_jax():
     assert detect_keywords("Getting started with Jax") == ["JAX"]
 

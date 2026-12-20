@@ -165,7 +165,7 @@ Do not open a PR or merge unless explicitly asked.
     │   ├── weekly_agg.py        # weekly_mentions: zero-filled grid with the hype score
     │   └── velocity.py          # keyword_velocity: change, z-score, trending/crashing flags
     ├── pipeline/flow.py         # Prefect flow: fetch, rebuild, quality checks
-    ├── dashboard/app.py         # Streamlit: This week and Trends views, database refresh
+    ├── dashboard/app.py         # Streamlit: week and Trends views, database refresh
     └── tests/                   # conftest.py and one test_*.py per area listed above
 ```
 
@@ -181,7 +181,7 @@ The database `hn.duckdb` is not in Git: its home is the asset of the public rele
 
 **Idempotency**: Stories are upserted on `story_id`: a refetch updates only `score`, `num_comments` and `fetched_at`. Stored titles, URLs and `created_at` never change, and no row is ever deleted. Running twice must produce the same result.
 
-**Keyword matching**: Titles only, never URLs. A keyword spelled with a capital keeps its first letter's case (`Go` never matches "go wrong", `GitLab` matches "Gitlab"); React, LoRA, Neon and Solid match only their exact spelling; all-lowercase keywords match in any case. `"Go"` and `"R"` have full patterns in `AMBIGUOUS`. Add a phrase to `NOT_KEYWORDS` only when 10 or more stored titles hold it. Never match "going", "rusty", "go to". Test these explicitly.
+**Keyword matching**: Titles only, never URLs. A keyword spelled with a capital keeps its first letter's case (`Go` never matches "go wrong", `GitLab` matches "Gitlab"); React, LoRA and Neon match only their exact spelling; all-caps and all-lowercase keywords also match their plural ("LLMs"); all-lowercase keywords match in any case. `"Go"` and `"R"` have full patterns in `AMBIGUOUS`. Add a phrase to `NOT_KEYWORDS` only when 10 or more stored titles hold it. Never match "going", "rusty", "go to". Test these explicitly.
 
 **No real API calls in tests**: Mock `httpx.AsyncClient` in all client tests. HN Algolia has a 10k req/hr limit — tests must not consume it.
 

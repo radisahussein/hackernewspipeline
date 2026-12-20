@@ -1,9 +1,5 @@
 """Week-over-week change and z-score anomaly flags: weekly_mentions → keyword_velocity."""
-import logging
-
 from storage.db import DuckDBStore
-
-log = logging.getLogger(__name__)
 
 
 def compute_velocity(db: DuckDBStore) -> int:
@@ -38,5 +34,4 @@ def compute_velocity(db: DuckDBStore) -> int:
         FROM scored
     """)
     count = db.row_count("keyword_velocity")
-    log.info("velocity: rows=%d", count)
     return count

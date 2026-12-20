@@ -29,11 +29,14 @@ CATEGORIES = pd.DataFrame(KEYWORD_TO_CATEGORY.items(), columns=["keyword", "cate
 PERIODS = {"3 months": 13, "6 months": 26, "1 year": 52, "All": None}
 HYPE_HELP = ("0.5 × stories + 0.3 × total points + 0.2 × total comments, each ranked 0-100 among all "
              "keywords that week.")
-HOW_IT_WORKS = """
+UNUSUAL_HELP = ("the keyword's share of the week's stories is more than 2 standard deviations above or below "
+                "its average over the previous 12 weeks, weeks without stories included, and it had 5 or more "
+                "stories this week or the week before.")
+HOW_IT_WORKS = f"""
 - **Stories** are Hacker News stories whose title names the keyword. A story can count for more than one keyword.
 - **Hype score** is 0.5 × stories + 0.3 × total points + 0.2 × total comments, where each part is the keyword's rank from 0 to 100 among all keywords that week. It compares keywords within a week; it is not a count.
-- **Unusual** means the keyword's share of the week's stories is more than 2 standard deviations above or below its average over the previous 12 weeks, weeks without stories included, and it had 5 or more stories this week or the week before.
-- **Weeks** run Monday to Sunday, in UTC. *This week* shows the latest complete week; the trend chart also shows the current week so far as a hollow point.
+- **Unusual** means {UNUSUAL_HELP}
+- **Weeks** run Monday to Sunday, in UTC. The week tab shows the latest complete week; the trend chart also shows the current week so far as a hollow point.
 """
 
 
@@ -126,7 +129,6 @@ def get_unusual(week: datetime.date, category: str) -> pd.DataFrame:
         JOIN categories USING (keyword)
         LEFT JOIN week_stories s USING (keyword)
         WHERE week_start = $week AND (is_trending OR is_crashing) AND $category IN ('All', category)
-        -- One story per keyword before the limit, so one keyword's stories cannot push out another.
         QUALIFY row_number() OVER (PARTITION BY keyword ORDER BY s.score DESC NULLS LAST, s.story_id) = 1
         ORDER BY abs(kv.z_score) DESC
     """, week=week, category=category)
@@ -240,7 +242,7 @@ def _colour_slots(previous: dict[str, int], selected: list[str], size: int) -> d
 
 def _unusual(week, category: str) -> None:
     st.subheader("Unusual that week", anchor=False,
-                 help="A keyword is flagged when its share of the week's stories is more than 2 standard deviations from its average over the previous 12 weeks, and it had 5 or more stories this week or the week before.")
+                 help=f"A keyword is flagged when {UNUSUAL_HELP}")
     st.caption("Keywords with far more or far fewer stories than in a typical week.")
     rows = get_unusual(week, category)
     if rows.empty:
@@ -249,7 +251,7 @@ def _unusual(week, category: str) -> None:
         typical = f"about {row.baseline_mentions:.0f}" if row.baseline_mentions >= 1 else "fewer than 1"
         with st.container(border=True):
             st.markdown(f"**{row.keyword}** :gray-badge[{row.category}]  \n"
-                        f"{_n(row.stories, 'story', 'stories')} this week vs {typical} in a typical week")
+                        f"{_n(row.stories, 'story', 'stories')} that week vs {typical} in a typical week")
             if not pd.isna(row.story_id):
                 st.markdown(_story(row))
 
@@ -276,7 +278,7 @@ def _movers(week, category: str) -> None:
     st.caption("Change in stories vs last week. Keywords with fewer than 5 stories in both weeks are left out.")
     df = get_movers(week, category)
     if df.empty:
-        st.write("No keyword with 5 or more stories changed this week.")
+        st.write("No keyword with 5 or more stories changed that week.")
         return
     top = df.loc[df["change"].abs().idxmax()]
     rose = top.change > 0
@@ -287,7 +289,7 @@ def _movers(week, category: str) -> None:
 
 def _week_table(week, category: str) -> None:
     df = get_week_table(week, category)
-    with st.expander(f"All {len(df)} keywords this week"):
+    with st.expander(f"All {len(df)} keywords that week"):
         st.dataframe(df, hide_index=True, column_config={
             "keyword": st.column_config.TextColumn("Keyword", pinned=True),
             "category": "Category",
@@ -364,7 +366,6 @@ def _header(overview: dict) -> str:
         f"{overview['stories']:,} stories since {_day(overview['since'])} · updated daily · "
         f"last update {_day(overview['updated'])}, {overview['updated']:%H:%M} UTC")
     st.markdown(f"[Code on GitHub]({REPO_URL})")
-    st.markdown(f"**Week of {_day(overview['week'])}** · the latest complete week, Monday to Sunday")
     return st.pills("Category", CATEGORY_NAMES, default="All", required=True)
 
 

@@ -4,7 +4,7 @@
 
 TechPulse answers which languages, tools and AI names Hacker News is talking about, and which of them are suddenly talked about more or less than usual. A daily pipeline fetches every new story, finds the technologies named in its title, scores each one per week and flags the unusual weeks on a Streamlit dashboard.
 
-![The dashboard's This week view: unusual keywords with their top story, and the biggest movers](docs/dashboard.png)
+![The dashboard's week view: unusual keywords with their top story, and the biggest movers](docs/dashboard.png)
 
 ## By the numbers
 
@@ -16,7 +16,7 @@ Counted on a copy of the production database (newest story 19 Dec 2026), rebuilt
 | Keywords tracked | 132, in 6 categories |
 | Keyword mentions found in titles | 116,878, in 104,346 stories (12.8% of all stories) |
 | Weeks scored | 122 complete weeks, 12 Aug 2024 to the week of 7 Dec 2026 |
-| Keyword-weeks flagged | 3.42% trending (521), 0.66% crashing (101) |
+| Keyword-weeks flagged | 3.24% trending (521), 0.63% crashing (101) |
 | Most mentioned keywords | LLM (15,888), Claude (10,842), Rust (7,472), OpenAI (7,183), Python (5,308) |
 
 ## How it works
