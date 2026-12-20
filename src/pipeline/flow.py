@@ -1,10 +1,10 @@
-"""Prefect daily pipeline: fetch → detect → aggregate → score → anomaly → quality check."""
+"""Prefect daily pipeline: fetch → rebuild derived tables → quality check."""
 import argparse
 import asyncio
 import calendar
 import datetime
-import logging
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -14,19 +14,7 @@ from prefect.cache_policies import NO_CACHE
 
 from ingestion.client import fetch_stories
 from storage.db import DuckDBStore
-from transforms.keyword_pipeline import run_keyword_pipeline
-from transforms.weekly_agg import run_weekly_aggregation
-from transforms.hype_score import compute_hype_scores
-from transforms.velocity import compute_velocity
-
-
-def _current_and_prev_iso_weeks() -> list[str]:
-    today = datetime.date.today()
-    weeks = []
-    for delta in (0, 7):
-        d = today - datetime.timedelta(days=delta)
-        weeks.append(d.strftime("%Y-W%W"))
-    return list(dict.fromkeys(weeks))  # deduplicate if same week
+from transforms.rebuild import rebuild
 
 
 @task(retries=3, retry_delay_seconds=60, cache_policy=NO_CACHE)
@@ -39,36 +27,16 @@ async def fetch_new_stories(db: DuckDBStore, start_ts: int) -> int:
     return inserted
 
 
-@task(retries=3, retry_delay_seconds=60, cache_policy=NO_CACHE)
-def run_keyword_detection(db: DuckDBStore) -> int:
-    logger = get_run_logger()
-    hits = run_keyword_pipeline(db)
-    logger.info("Keyword detection: %d hits", hits)
-    return hits
-
-
-@task(retries=2, retry_delay_seconds=30, cache_policy=NO_CACHE)
-def recompute_weekly_aggregates(db: DuckDBStore) -> None:
-    logger = get_run_logger()
-    for week in _current_and_prev_iso_weeks():
-        count = run_weekly_aggregation(db, week)
-        logger.info("Aggregated week=%s rows=%d", week, count)
-
-
-@task(retries=2, retry_delay_seconds=30, cache_policy=NO_CACHE)
-def update_hype_scores(db: DuckDBStore) -> None:
-    logger = get_run_logger()
-    for week in _current_and_prev_iso_weeks():
-        count = compute_hype_scores(db, week)
-        logger.info("Hype scores week=%s rows=%d", week, count)
-
-
-@task(retries=2, retry_delay_seconds=30, cache_policy=NO_CACHE)
-def update_velocity(db: DuckDBStore) -> None:
-    logger = get_run_logger()
-    for week in _current_and_prev_iso_weeks():
-        count = compute_velocity(db, week)
-        logger.info("Velocity week=%s rows=%d", week, count)
+# No retries: the rebuild is deterministic, so a second try would fail the same way.
+@task(cache_policy=NO_CACHE)
+def rebuild_derived_tables(db: DuckDBStore) -> None:
+    started = time.monotonic()
+    rebuild(db)
+    get_run_logger().info(
+        "Rebuilt derived tables in %.1f s: keyword_events=%d weekly_mentions=%d keyword_velocity=%d",
+        time.monotonic() - started, db.row_count("keyword_events"),
+        db.row_count("weekly_mentions"), db.row_count("keyword_velocity"),
+    )
 
 
 @task(cache_policy=NO_CACHE)
@@ -112,10 +80,7 @@ async def daily_pipeline(start_date: datetime.date | None = None) -> None:
     start_ts = calendar.timegm(start_date.timetuple()) if start_date else db.fetch_start_ts()
 
     new_count = await fetch_new_stories(db, start_ts)
-    run_keyword_detection(db)
-    recompute_weekly_aggregates(db)
-    update_hype_scores(db)
-    update_velocity(db)
+    rebuild_derived_tables(db)
     run_quality_checks(db, start_rows, new_count)
 
     db.close()

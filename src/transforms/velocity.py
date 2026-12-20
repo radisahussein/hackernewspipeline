@@ -1,4 +1,5 @@
 """Compute week-over-week velocity and z-score anomaly flags."""
+import datetime
 import logging
 
 import pandas as pd
@@ -11,9 +12,9 @@ ROLLING_WINDOW = 12
 Z_THRESHOLD = 2.0
 
 
-def compute_velocity(db: DuckDBStore, iso_week: str) -> int:
+def compute_velocity(db: DuckDBStore, week_start: datetime.date) -> int:
     """
-    For each keyword with data in iso_week, compute:
+    For each keyword with data in the week starting week_start, compute:
       - velocity: WoW % change in hype_score
       - rolling_avg: 12-week rolling mean
       - z_score: (this_week - rolling_avg) / rolling_std
@@ -23,25 +24,25 @@ def compute_velocity(db: DuckDBStore, iso_week: str) -> int:
     Writes results to keyword_velocity. Returns rows written.
     """
     keywords = db.conn.execute(
-        "SELECT DISTINCT keyword FROM weekly_mentions WHERE iso_week = ?", [iso_week]
+        "SELECT DISTINCT keyword FROM weekly_mentions WHERE week_start = ?", [week_start]
     ).fetchall()
 
     rows_written = 0
     for (keyword,) in keywords:
         history = db.conn.execute("""
-            SELECT iso_week, hype_score
+            SELECT week_start, hype_score
             FROM weekly_mentions
             WHERE keyword = ? AND hype_score IS NOT NULL
-            ORDER BY iso_week
+            ORDER BY week_start
         """, [keyword]).fetchall()
 
         if not history:
             continue
 
-        df = pd.DataFrame(history, columns=["iso_week", "hype_score"])
+        df = pd.DataFrame(history, columns=["week_start", "hype_score"])
         df["hype_score"] = df["hype_score"].astype(float)
 
-        current_idx = df[df["iso_week"] == iso_week].index
+        current_idx = df[df["week_start"] == week_start].index
         if len(current_idx) == 0:
             continue
         idx = current_idx[0]
@@ -78,12 +79,12 @@ def compute_velocity(db: DuckDBStore, iso_week: str) -> int:
 
         db.conn.execute("""
             INSERT OR REPLACE INTO keyword_velocity
-                (keyword, iso_week, velocity, rolling_avg, z_score, is_trending, is_crashing)
+                (keyword, week_start, velocity, rolling_avg, z_score, is_trending, is_crashing)
             VALUES (?, ?, ?, ?, ?, ?, ?)
-        """, [keyword, iso_week, round(velocity, 4), round(rolling_avg, 4),
+        """, [keyword, week_start, round(velocity, 4), round(rolling_avg, 4),
               round(z_score, 4), is_trending, is_crashing])
 
         rows_written += 1
 
-    log.info("velocity: week=%s rows=%d", iso_week, rows_written)
+    log.info("velocity: week=%s rows=%d", week_start, rows_written)
     return rows_written

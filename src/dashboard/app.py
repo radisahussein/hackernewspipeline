@@ -37,14 +37,14 @@ def _connect() -> duckdb.DuckDBPyConnection:
 # ── Query layer (all cached) ─────────────────────────────────────────────────
 
 @st.cache_data(ttl=3600)
-def get_trending_keywords(week: str) -> list[dict]:
+def get_trending_keywords(week: datetime.date) -> list[dict]:
     with _connect() as con:
         rows = con.execute("""
             SELECT kv.keyword, kv.velocity, kv.z_score, kv.is_trending, kv.is_crashing,
                    wm.hype_score, wm.mention_count
             FROM keyword_velocity kv
-            JOIN weekly_mentions wm USING (keyword, iso_week)
-            WHERE kv.iso_week = ?
+            JOIN weekly_mentions wm USING (keyword, week_start)
+            WHERE kv.week_start = ?
             ORDER BY kv.velocity DESC
         """, [week]).fetchall()
     return [
@@ -57,18 +57,18 @@ def get_trending_keywords(week: str) -> list[dict]:
 def get_hype_cycle(keyword: str, n_weeks: int = 12) -> pd.DataFrame:
     with _connect() as con:
         rows = con.execute("""
-            SELECT iso_week, hype_score, mention_count
+            SELECT week_start, hype_score, mention_count
             FROM weekly_mentions
             WHERE keyword = ? AND hype_score IS NOT NULL
-            ORDER BY iso_week DESC
+            ORDER BY week_start DESC
             LIMIT ?
         """, [keyword, n_weeks]).fetchall()
-    df = pd.DataFrame(rows, columns=["iso_week", "hype_score", "mention_count"])
-    return df.sort_values("iso_week").reset_index(drop=True)
+    df = pd.DataFrame(rows, columns=["week_start", "hype_score", "mention_count"])
+    return df.sort_values("week_start").reset_index(drop=True)
 
 
 @st.cache_data(ttl=3600)
-def get_anomaly_feed(week: str, limit: int = 20) -> pd.DataFrame:
+def get_anomaly_feed(week: datetime.date, limit: int = 20) -> pd.DataFrame:
     with _connect() as con:
         rows = con.execute("""
             SELECT kv.keyword, kv.z_score, kv.velocity,
@@ -76,11 +76,11 @@ def get_anomaly_feed(week: str, limit: int = 20) -> pd.DataFrame:
             FROM keyword_velocity kv
             JOIN keyword_events ke ON ke.keyword = kv.keyword
             JOIN raw_stories rs ON rs.story_id = ke.story_id
-            WHERE kv.iso_week = ? AND kv.is_trending = true
-              AND strftime(rs.created_at, '%Y-W%W') = ?
+            WHERE kv.week_start = ? AND kv.is_trending = true
+              AND date_trunc('week', rs.created_at) = kv.week_start
             ORDER BY kv.z_score DESC, rs.score DESC
             LIMIT ?
-        """, [week, week, limit]).fetchall()
+        """, [week, limit]).fetchall()
     return pd.DataFrame(rows, columns=["keyword", "z_score", "velocity", "story_id", "title", "score"])
 
 
@@ -94,12 +94,13 @@ def get_available_keywords() -> list[str]:
 
 
 @st.cache_data(ttl=3600)
-def get_latest_week() -> str:
+def get_latest_week() -> datetime.date:
     with _connect() as con:
-        row = con.execute("SELECT MAX(iso_week) FROM weekly_mentions").fetchone()
+        row = con.execute("SELECT MAX(week_start) FROM weekly_mentions").fetchone()
     if row and row[0]:
         return row[0]
-    return datetime.date.today().strftime("%Y-W%W")
+    today = datetime.date.today()
+    return today - datetime.timedelta(days=today.weekday())
 
 
 @st.cache_data(ttl=3600)
@@ -117,7 +118,7 @@ def _hn_url(story_id: int) -> str:
     return f"https://news.ycombinator.com/item?id={story_id}"
 
 
-def _render_trending_now(week: str, category_filter: str) -> None:
+def _render_trending_now(week: datetime.date, category_filter: str) -> None:
     data = get_trending_keywords(week)
     if not data:
         st.info("No velocity data for this week yet.")
@@ -158,7 +159,7 @@ def _render_trending_now(week: str, category_filter: str) -> None:
             )
 
 
-def _render_hype_cycles(week: str) -> None:
+def _render_hype_cycles(week: datetime.date) -> None:
     keywords = get_available_keywords()
     if not keywords:
         st.info("No data yet.")
@@ -178,7 +179,9 @@ def _render_hype_cycles(week: str) -> None:
         frames.append(df)
 
     combined = pd.concat(frames)
-    pivot = combined.pivot(index="iso_week", columns="keyword", values="hype_score")
+    pivot = combined.pivot(index="week_start", columns="keyword", values="hype_score")
+    # As text, each week is labelled by its Monday; as dates the chart ticks on Sundays.
+    pivot.index = pivot.index.map(str)
     st.line_chart(pivot)
 
     if len(selected) == 2:
@@ -205,7 +208,7 @@ def main() -> None:
             ["All", "Languages", "Frameworks", "Tools", "AI/ML", "Platforms", "Companies"],
         )
         week = get_latest_week()
-        st.caption(f"Current week: **{week}**")
+        st.caption(f"Week of **{week:%d %b %Y}**")
 
         meta = get_pipeline_metadata()
         st.caption(f"Total stories: **{meta['total_stories']:,}**")

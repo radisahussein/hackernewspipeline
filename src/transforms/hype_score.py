@@ -1,4 +1,5 @@
 """Compute normalized hype scores for all keywords in a given ISO week."""
+import datetime
 import logging
 
 import pandas as pd
@@ -16,7 +17,7 @@ def _normalize_0_100(series: pd.Series) -> pd.Series:
     return (series - mn) / (mx - mn) * 100
 
 
-def compute_hype_scores(db: DuckDBStore, iso_week: str) -> int:
+def compute_hype_scores(db: DuckDBStore, week_start: datetime.date) -> int:
     """
     Normalize mention_count, weighted_score, avg_comments across all keywords
     for the given week and write composite hype_score (0–100).
@@ -25,8 +26,8 @@ def compute_hype_scores(db: DuckDBStore, iso_week: str) -> int:
     rows = db.conn.execute("""
         SELECT keyword, mention_count, weighted_score, avg_comments
         FROM weekly_mentions
-        WHERE iso_week = ?
-    """, [iso_week]).fetchall()
+        WHERE week_start = ?
+    """, [week_start]).fetchall()
 
     if not rows:
         return 0
@@ -45,9 +46,9 @@ def compute_hype_scores(db: DuckDBStore, iso_week: str) -> int:
 
     for _, row in df.iterrows():
         db.conn.execute(
-            "UPDATE weekly_mentions SET hype_score = ? WHERE keyword = ? AND iso_week = ?",
-            [round(float(row["hype_score"]), 4), row["keyword"], iso_week],
+            "UPDATE weekly_mentions SET hype_score = ? WHERE keyword = ? AND week_start = ?",
+            [round(float(row["hype_score"]), 4), row["keyword"], week_start],
         )
 
-    log.info("hype_score: week=%s updated=%d rows", iso_week, len(df))
+    log.info("hype_score: week=%s updated=%d rows", week_start, len(df))
     return len(df)

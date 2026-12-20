@@ -17,34 +17,34 @@ CREATE TABLE IF NOT EXISTS raw_stories (
     created_at   TIMESTAMP,
     fetched_at   TIMESTAMP
 );
+"""
 
-CREATE TABLE IF NOT EXISTS keyword_events (
-    story_id   INTEGER,
-    keyword    TEXT,
-    category   TEXT,
-    score      INTEGER,
-    created_at TIMESTAMP
+# Every table built from raw_stories. Each run replaces them all, so a rule change reaches every row.
+DERIVED_SQL = """
+CREATE OR REPLACE TABLE keyword_events (
+    story_id INTEGER,
+    keyword  TEXT
 );
 
-CREATE TABLE IF NOT EXISTS weekly_mentions (
+CREATE OR REPLACE TABLE weekly_mentions (
     keyword        TEXT,
-    iso_week       TEXT,
+    week_start     DATE,
     mention_count  INTEGER,
     weighted_score DOUBLE,
     avg_comments   DOUBLE,
     hype_score     DOUBLE,
-    PRIMARY KEY (keyword, iso_week)
+    PRIMARY KEY (keyword, week_start)
 );
 
-CREATE TABLE IF NOT EXISTS keyword_velocity (
+CREATE OR REPLACE TABLE keyword_velocity (
     keyword     TEXT,
-    iso_week    TEXT,
+    week_start  DATE,
     velocity    DOUBLE,
     rolling_avg DOUBLE,
     z_score     DOUBLE,
     is_trending BOOLEAN,
     is_crashing BOOLEAN,
-    PRIMARY KEY (keyword, iso_week)
+    PRIMARY KEY (keyword, week_start)
 );
 """
 

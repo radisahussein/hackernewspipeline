@@ -6,43 +6,22 @@ from storage.db import DuckDBStore
 log = logging.getLogger(__name__)
 
 
-def run_weekly_aggregation(db: DuckDBStore, iso_week: str) -> int:
-    """
-    Compute weekly aggregates for the given ISO week and upsert into weekly_mentions.
-    Returns number of rows written.
-    """
+def run_weekly_aggregation(db: DuckDBStore) -> int:
+    """Fill weekly_mentions for every week, keyed by the Monday that starts the ISO week.
+    Returns the number of rows written."""
     db.conn.execute("""
-        INSERT OR REPLACE INTO weekly_mentions
-            (keyword, iso_week, mention_count, weighted_score, avg_comments)
+        INSERT INTO weekly_mentions
+            (keyword, week_start, mention_count, weighted_score, avg_comments)
         SELECT
             ke.keyword,
-            strftime(rs.created_at, '%Y-W%W')           AS iso_week,
+            date_trunc('week', rs.created_at)::DATE     AS week_start,
             COUNT(*)                                     AS mention_count,
             CAST(SUM(rs.score) AS DOUBLE) / COUNT(*)    AS weighted_score,
             AVG(rs.num_comments)                         AS avg_comments
         FROM keyword_events ke
         JOIN raw_stories rs USING (story_id)
-        WHERE strftime(rs.created_at, '%Y-W%W') = ?
-        GROUP BY ke.keyword, iso_week
-    """, [iso_week])
-
-    count = db.conn.execute(
-        "SELECT COUNT(*) FROM weekly_mentions WHERE iso_week = ?", [iso_week]
-    ).fetchone()[0]
-    log.info("weekly_agg: week=%s rows=%d", iso_week, count)
+        GROUP BY ke.keyword, week_start
+    """)
+    count = db.row_count("weekly_mentions")
+    log.info("weekly_agg: rows=%d", count)
     return count
-
-
-def run_weekly_aggregation_all(db: DuckDBStore) -> int:
-    """Recompute aggregates for all weeks present in keyword_events."""
-    weeks = db.conn.execute("""
-        SELECT DISTINCT strftime(rs.created_at, '%Y-W%W')
-        FROM keyword_events ke
-        JOIN raw_stories rs USING (story_id)
-        ORDER BY 1
-    """).fetchall()
-
-    total = 0
-    for (week,) in weeks:
-        total += run_weekly_aggregation(db, week)
-    return total

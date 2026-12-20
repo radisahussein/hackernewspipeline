@@ -1,7 +1,7 @@
 """Tests for keyword detection — explicit false positive cases required."""
 import pytest
 
-from storage.db import DuckDBStore
+from storage.db import DERIVED_SQL, DuckDBStore
 from transforms.detector import detect_keywords
 from transforms.keyword_pipeline import run_keyword_pipeline
 from transforms.taxonomy import KEYWORD_TO_CATEGORY
@@ -77,6 +77,7 @@ def test_detect_docker_in_title():
 
 def test_keyword_pipeline_keyword_only_in_url_gives_no_event():
     with DuckDBStore(db_path=":memory:") as db:
+        db.conn.execute(DERIVED_SQL)
         db.conn.execute(
             "INSERT INTO raw_stories (story_id, title, url) VALUES "
             "(47293415, 'Warn about PyPy being unmaintained', 'https://github.com/astral-sh/uv/pull/17643')"

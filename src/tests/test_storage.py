@@ -43,15 +43,11 @@ def local_tz(request, monkeypatch):
     time.tzset()
 
 
-def test_init_schema_creates_tables(db):
+def test_init_schema_creates_only_raw_stories(db):
     tables = db.conn.execute(
         "SELECT table_name FROM information_schema.tables WHERE table_schema='main'"
     ).fetchall()
-    table_names = {row[0] for row in tables}
-    assert "raw_stories" in table_names
-    assert "keyword_events" in table_names
-    assert "weekly_mentions" in table_names
-    assert "keyword_velocity" in table_names
+    assert tables == [("raw_stories",)]
 
 
 def test_upsert_stories_returns_inserted_count(db):
