@@ -648,6 +648,7 @@ name = "e2e-data-pipeline"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "altair" },
     { name = "duckdb" },
     { name = "httpx" },
     { name = "pandas" },
@@ -663,11 +664,12 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "altair", specifier = ">=5.4" },
     { name = "duckdb", specifier = ">=1.0" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "pandas", specifier = ">=2.0" },
     { name = "prefect", specifier = ">=3.0" },
-    { name = "streamlit", specifier = ">=1.35" },
+    { name = "streamlit", specifier = ">=1.68" },
 ]
 
 [package.metadata.requires-dev]
