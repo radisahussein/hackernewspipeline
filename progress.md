@@ -287,3 +287,7 @@
 ## 04abf9d — 2026-12-21
 **Done:** Selected keyword chips on the Trends view show dark text on the orange chip instead of white.
 **Next:** After merge, run the daily workflow once by hand with start_date 2026-05-18, so the release database gets the new schema and the missing stories.
+
+## cd3670c — 2026-12-21
+**Done:** A page request that times out or loses its connection is retried on its own instead of failing the whole fetch.
+**Next:** After merge, run the daily workflow once by hand with start_date 2026-05-18.
