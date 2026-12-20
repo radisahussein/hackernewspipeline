@@ -185,7 +185,7 @@ e2e_data_pipeline/
     ├── pipeline/
     │   └── flow.py        # Prefect @flow — daily_pipeline()
     ├── dashboard/
-    │   └── app.py         # Streamlit — 3 tabs, cached DuckDB queries
+    │   └── app.py         # Streamlit — This week and Trends views, cached DuckDB queries
     └── tests/
         ├── conftest.py
         ├── test_client.py

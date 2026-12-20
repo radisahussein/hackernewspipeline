@@ -2,7 +2,7 @@
 
 > Daily Hacker News ingestion → keyword detection → hype scoring → live dashboard
 
-[![Tests](https://img.shields.io/badge/tests-117%20passing-brightgreen)](src/tests/)
+[![Tests](https://img.shields.io/badge/tests-131%20passing-brightgreen)](src/tests/)
 
 ---
 
@@ -18,7 +18,7 @@ graph TD
     F --> G[Hype Score\n0.5×mentions + 0.3×points + 0.2×comments, ranked per week]
     G --> H[Z-Score Anomaly\nshare vs previous 12 weeks]
     H --> I[DuckDB]
-    I --> J[Streamlit Dashboard\n3 tabs · cached queries]
+    I --> J[Streamlit Dashboard\nThis week · Trends · cached queries]
 ```
 
 ---
@@ -36,7 +36,7 @@ graph TD
 | Emerging term discovery | `src/transforms/tfidf_discovery.py` — TF-IDF on weekly corpus |
 | Prod-grade orchestration | `src/pipeline/flow.py` — Prefect `@flow` + `@task` with quality gates |
 | Data-layer UI | `src/dashboard/app.py` — Streamlit with `@st.cache_data` |
-| Test discipline | 117 tests, all passing twice — zero flaky |
+| Test discipline | 131 tests, all passing twice — zero flaky |
 
 ---
 
@@ -110,8 +110,8 @@ src/
 ├── pipeline/
 │   └── flow.py            # Prefect @flow — daily_pipeline()
 ├── dashboard/
-│   └── app.py             # Streamlit — 3 tabs, cached DuckDB queries
-└── tests/                 # 117 tests, all in-memory DuckDB
+│   └── app.py             # Streamlit — This week and Trends views, cached DuckDB queries
+└── tests/                 # 131 tests, all in-memory DuckDB
 ```
 
 ---
@@ -131,9 +131,10 @@ Only `raw_stories` carries over between runs. Each run rebuilds the other three 
 
 ## Deploy (Streamlit Cloud)
 
-1. Set `DUCKDB_DOWNLOAD_URL` env var to a GitHub Release asset URL containing `hn.duckdb`
-2. Set startup command to `bash startup.sh && streamlit run src/dashboard/app.py`
-3. Connect repo in Streamlit Cloud — one-click deploy
+1. Connect the repository in Streamlit Cloud with `src/dashboard/app.py` as the main file
+2. Set the `DUCKDB_DOWNLOAD_URL` environment variable (a top-level secret in Streamlit Cloud) to the GitHub Release that holds `hn.duckdb`: its release page URL or the file's download URL
+
+The app downloads `hn.duckdb` from that URL when its copy is missing, unreadable, built for an older schema or more than a day old, at most once an hour per process. It downloads to a temporary file and renames it into place only when it holds the current schema. With no usable database the app shows a one-line message instead of the dashboard.
 
 ---
 
@@ -142,7 +143,7 @@ Only `raw_stories` carries over between runs. Each run rebuilds the other three 
 ### Data coverage
 - **Stories lost before the windowed fetch.** Until the fetch moved to 6-hour windows that split at Algolia's 1,000-hit cap, daily runs lost the stories past the cap (about 490 hours from May to December 2026), and no stories exist for 14-18 June 2026. Running the daily workflow once with `start_date` 2026-05-18 refetches them.
 - **Taxonomy is static.** The 150+ keyword list in `taxonomy.py` requires a manual edit to add new terms. TF-IDF discovery (`tfidf_discovery.py`) surfaces candidates but there is no automated promotion path — a human has to copy terms into the taxonomy.
-- **TF-IDF not wired into the daily pipeline.** `tfidf_discovery.py` is not called in `flow.py`. The Emerging Terms tab in the dashboard shows stale or empty data unless the discovery function is run manually.
+- **TF-IDF not wired into the daily pipeline.** `tfidf_discovery.py` is not called in `flow.py`, and the dashboard does not show emerging terms; the discovery function has to be run manually.
 
 ### Scoring accuracy
 - **Hype scores are week-relative, not absolute.** A score of 90 means the keyword ranked above most keywords that week, not that it had a given number of stories. Compare story counts across weeks, not scores.
@@ -162,14 +163,12 @@ Only `raw_stories` carries over between runs. Each run rebuilds the other three 
 | Feature | Where | Notes |
 |---------|-------|-------|
 | Wire TF-IDF into daily pipeline | `flow.py` | Add `discover_emerging_terms(db, week)` as a `@task` after `rebuild_derived_tables` |
-| Data freshness indicator | `dashboard/app.py` | Show "last updated: X hours ago" in the sidebar using `MAX(fetched_at)` |
 | `emerging_terms` in `SCHEMA_SQL` | `db.py` | Move table creation out of `tfidf_discovery.py` into the shared schema init |
-| `startup.sh` called from app.py | `dashboard/app.py` | Add `subprocess.run(["bash", "startup.sh"])` guard before first DB connect |
 
 ### Medium effort
 
 **Category-level trend aggregation**
-Roll up `weekly_mentions` by category (Languages, AI/ML, Frameworks, etc.) and add a fourth dashboard tab showing category-level hype over time. Useful for the "is AI/ML still growing vs Frameworks?" question.
+Roll up `weekly_mentions` by category (Languages, AI/ML, Frameworks, etc.) and add a dashboard view showing category-level hype over time. Useful for the "is AI/ML still growing vs Frameworks?" question.
 
 **Auto-taxonomy expansion**
 After N consecutive weeks where a TF-IDF-discovered term appears with high frequency, automatically promote it into `taxonomy.py` and re-run keyword detection on the historical corpus. Keeps the taxonomy fresh without manual edits.
