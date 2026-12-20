@@ -372,7 +372,9 @@ def _header(overview: dict) -> str:
 def main() -> None:
     st.set_page_config(page_title="TechPulse · Hacker News tech trends", page_icon=":material/radar:",
                        layout="wide")
-    st.html("<style>.stMultiSelect [data-baseweb=tag] span{color:#0E1117}</style>")
+    # Streamlit writes the keyword chips' text in white on the light primary colour (1.9:1);
+    # dark text there reads at 9.6:1.
+    st.html("<style>[data-testid=stMultiSelectTagsContainer] [data-tag] *{color:#0E1117}</style>")
     st.title("TechPulse", anchor=False)
     st.markdown("Which languages, tools and AI names Hacker News is talking about, week by week.")
     overview = get_overview() if _db_ready() else None
