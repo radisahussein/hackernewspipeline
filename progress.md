@@ -283,3 +283,7 @@
 ## c2d08a9 — 2026-12-21
 **Done:** docs/dashboard.png shows the current week view at 1280x800.
 **Next:** Ship the program's pull request, then start the daily workflow by hand so the release database gets the new schema.
+
+## 04abf9d — 2026-12-21
+**Done:** Selected keyword chips on the Trends view show dark text on the orange chip instead of white.
+**Next:** After merge, run the daily workflow once by hand with start_date 2026-05-18, so the release database gets the new schema and the missing stories.
