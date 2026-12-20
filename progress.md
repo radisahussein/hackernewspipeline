@@ -183,3 +183,15 @@
 ## a5b4d4a — 2026-12-20
 **Done:** Locked dependencies (uv.lock, Python 3.12), made pytest find src, added a tests workflow, and removed scipy, scikit-learn, requirements.txt, the emerging-terms feature and the unused incremental fetch.
 **Next:** Make ingestion complete and protect the release database.
+
+## 433ec47 — 2026-12-21
+**Done:** Stories are written in one bulk upsert that refreshes only points and comments, and the next fetch starts at the newest story or 3 days back, computed in UTC.
+**Next:** Fetch in 6-hour windows that split at Algolia's 1,000-hit cap.
+
+## 5d8c8df — 2026-12-21
+**Done:** One windowed fetch splits any window that reaches the hit cap, replaces backfill.py, and the flow takes --start to refetch from a date.
+**Next:** Fail runs that lose stories and protect the release database in the daily workflow.
+
+## f9d1ecf — 2026-12-21
+**Done:** The flow fails when raw_stories loses rows, and the daily workflow gains a concurrency group, a 7-day restore-point artifact and a start_date input.
+**Next:** Rebuild the derived tables every run with a title-only detector and calendar weeks.
