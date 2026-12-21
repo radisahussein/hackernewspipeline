@@ -7,12 +7,14 @@ import { useWidth } from "@/lib/useWidth";
 const ROW = 30;
 const CHAR_WIDTH = 6.6;
 const GAP = 6;
+const MIN_SPAN = 30;
 
 export type Layout = { zero: number; scale: number };
 
 /** Where the zero line sits and how many pixels one story is worth: the largest scale at which every
  * value label (about 6.6px a character at 12px) fits beside its own bar, so a long label on a short
- * bar does not shrink the others. */
+ * bar does not shrink the others. When the width cannot hold the labels, the bars shrink but keep
+ * at least MIN_SPAN px across the largest rise and fall together. */
 export function layout(movers: Mover[], width: number, labelWidth: number): Layout {
   const need = (m: Mover) => ({ change: Math.abs(m.change), room: GAP + m.label.length * CHAR_WIDTH });
   const falls = movers.filter((m) => m.change < 0).map(need);
@@ -25,7 +27,8 @@ export function layout(movers: Mover[], width: number, labelWidth: number): Layo
       if (f.change + r.change > 0) scale = Math.min(scale, (width - labelWidth - f.room - r.room) / (f.change + r.change));
     }
   }
-  scale = Math.max(scale, 1);
+  const span = Math.max(...left.map((f) => f.change)) + Math.max(...right.map((r) => r.change));
+  scale = Math.max(scale, MIN_SPAN / span);
   return { scale, zero: labelWidth + Math.max(...left.map((f) => f.change * scale + f.room)) };
 }
 
