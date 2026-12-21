@@ -345,3 +345,7 @@
 ## 3ab5ec6 — 2026-12-21
 **Done:** The movers chart picks the largest scale at which every value label fits beside its own bar, with tests for the layout.
 **Next:** Re-review, then the merge card.
+
+## a53d832 — 2026-12-21
+**Done:** The movers scale floor is 30px across the largest rise and fall again, with a phone-width test, and the no-fallers test has a recorded failing run.
+**Next:** Re-review, then the merge card.
