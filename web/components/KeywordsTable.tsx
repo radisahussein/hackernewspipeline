@@ -27,7 +27,7 @@ function HypeBar({ value }: { value: number }) {
       <div className="h-2 w-20 bg-rule" role="img" aria-label={`Hype ${Math.round(value)} out of 100`}>
         <div className="h-2 bg-accent" style={{ width: `${Math.min(100, Math.max(0, value))}%` }} />
       </div>
-      <span className="w-6 text-right">{Math.round(value)}</span>
+      <span className="w-8 text-right">{Math.round(value)}</span>
     </div>
   );
 }
