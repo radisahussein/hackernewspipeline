@@ -6,16 +6,27 @@ import { useWidth } from "@/lib/useWidth";
 
 const ROW = 30;
 const CHAR_WIDTH = 6.6;
+const GAP = 6;
 
-/** Where the zero line sits and how many pixels one story is worth, leaving room at both ends for the longest value label at 12px (about 6.6px a character). */
-function layout(movers: Mover[], width: number, labelWidth: number) {
-  const maxUp = Math.max(0, ...movers.map((m) => m.change));
-  const maxDown = Math.max(0, ...movers.map((m) => -m.change));
-  const room = Math.max(...movers.map((m) => m.label.length)) * CHAR_WIDTH + 8;
-  const left = maxDown > 0 ? room : 6;
-  const right = maxUp > 0 ? room : 6;
-  const scale = Math.max(width - labelWidth - left - right, 30) / (maxUp + maxDown);
-  return { zero: labelWidth + left + maxDown * scale, scale };
+export type Layout = { zero: number; scale: number };
+
+/** Where the zero line sits and how many pixels one story is worth: the largest scale at which every
+ * value label (about 6.6px a character at 12px) fits beside its own bar, so a long label on a short
+ * bar does not shrink the others. */
+export function layout(movers: Mover[], width: number, labelWidth: number): Layout {
+  const need = (m: Mover) => ({ change: Math.abs(m.change), room: GAP + m.label.length * CHAR_WIDTH });
+  const falls = movers.filter((m) => m.change < 0).map(need);
+  const rises = movers.filter((m) => m.change > 0).map(need);
+  const none = { change: 0, room: GAP };
+  const [left, right] = [falls.length ? falls : [none], rises.length ? rises : [none]];
+  let scale = Infinity;
+  for (const f of left) {
+    for (const r of right) {
+      if (f.change + r.change > 0) scale = Math.min(scale, (width - labelWidth - f.room - r.room) / (f.change + r.change));
+    }
+  }
+  scale = Math.max(scale, 1);
+  return { scale, zero: labelWidth + Math.max(...left.map((f) => f.change * scale + f.room)) };
 }
 
 export function MoversChart({ movers }: { movers: Mover[] }) {
