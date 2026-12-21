@@ -321,3 +321,11 @@
 ## 2efb60e — 2026-12-21
 **Done:** Review fixes: site rebuilt with headline numbers, finding headlines, line-end names, dark mode and width-aware charts; Vercel setup script now uses the documented CLI; tests for headlines; docs and keep-alive source note.
 **Next:** Independent review of this version, then proof.
+
+## 9819aab — 2026-12-21
+**Done:** Documented the static site, its deploy and the daily refresh in README and CLAUDE.md.
+**Next:** Review fixes for the site.
+
+## 47d95b3 — 2026-12-21
+**Done:** Trend-chart names now sit at the last complete week and stay inside the plot; tests that had no failing run were checked against deliberate breaks; refresh-site.sh comment corrected.
+**Next:** Re-review, then live proof.
