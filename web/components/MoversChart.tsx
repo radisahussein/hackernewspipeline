@@ -5,14 +5,15 @@ import { plural } from "@/lib/format";
 import { useWidth } from "@/lib/useWidth";
 
 const ROW = 30;
-const VALUE_ROOM = 88;
+const CHAR_WIDTH = 6.6;
 
-/** Where the zero line sits and how many pixels one story is worth, leaving room at both ends for the value labels. */
+/** Where the zero line sits and how many pixels one story is worth, leaving room at both ends for the longest value label at 12px (about 6.6px a character). */
 function layout(movers: Mover[], width: number, labelWidth: number) {
   const maxUp = Math.max(0, ...movers.map((m) => m.change));
   const maxDown = Math.max(0, ...movers.map((m) => -m.change));
-  const left = maxDown > 0 ? VALUE_ROOM : 6;
-  const right = maxUp > 0 ? VALUE_ROOM : 6;
+  const room = Math.max(...movers.map((m) => m.label.length)) * CHAR_WIDTH + 8;
+  const left = maxDown > 0 ? room : 6;
+  const right = maxUp > 0 ? room : 6;
   const scale = Math.max(width - labelWidth - left - right, 30) / (maxUp + maxDown);
   return { zero: labelWidth + left + maxDown * scale, scale };
 }
