@@ -5,7 +5,8 @@
 // Safe to run again: each step first looks at what is already there.
 //
 // Vercel's REST reference documents the project, domain and deployment routes used here but
-// not git linking or deploy hooks, so those two go through the documented Vercel CLI.
+// not deploy hooks, so those go through the Vercel CLI. Git linking tries the CLI first and
+// falls back to the REST link route, which is what worked on the live project.
 // VERCEL_API, VERCEL_CLI, GH_BIN, LIVE_URL and POLL_MS exist for the tests, which use stand-ins.
 import { execFileSync } from "node:child_process";
 
@@ -61,7 +62,7 @@ async function step(what, method, path, body) {
   return r.json;
 }
 
-/** What the CLI said when it failed, without its spinner line, the token or any build hook address. */
+/** What the CLI said when it failed, without the token or any build hook address. When it answers in JSON only its reason, message and hint are kept, which drops the spinner line. */
 function cliComplaint(e) {
   const text = `${e.stdout ?? ""}\n${e.stderr ?? ""}`;
   const json = text.match(/\{[\s\S]*\}/)?.[0];

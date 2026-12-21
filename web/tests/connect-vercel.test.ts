@@ -41,7 +41,7 @@ async function start(state: State) {
   return (server.address() as { port: number }).port;
 }
 
-async function exec(state: State) {
+async function exec(state: State, extraEnv: Record<string, string> = {}) {
   const port = await start(state);
   const dir = mkdtempSync(join(tmpdir(), "vercel-test-"));
   const gh = join(dir, "gh");
@@ -52,13 +52,16 @@ async function exec(state: State) {
   writeFileSync(vercel, `#!/bin/sh
 echo "$@ org=$VERCEL_ORG_ID project=$VERCEL_PROJECT_ID" >> ${dir}/vercel-args
 case "$1 $2" in
-  "${state.cliFails ?? "none"}") echo "Retrieving project…" >&2; echo '{"status":"error","reason":"git_error","message":"the GitHub app is not installed","hint":"install it"}'; exit 1;;
+  "${state.cliFails ?? "none"}") echo "Retrieving project…" >&2
+    if [ -n "$LEAK" ]; then echo "failed with $VERCEL_TOKEN at ${HOOK.replace("__PORT__", String(port))}" >&2
+    else echo '{"status":"error","reason":"git_error","message":"the GitHub app is not installed","hint":"install it"}'; fi
+    exit 1;;
   "deploy-hooks create") echo "Created ${HOOK.replace("__PORT__", String(port))}";;
   "deploy-hooks list") echo "[]";;
 esac
 `);
   chmodSync(vercel, 0o755);
-  const env = { ...process.env, VERCEL_TOKEN: "stand-in-token", VERCEL_API: `http://127.0.0.1:${port}`, VERCEL_CLI: vercel, GH_BIN: gh, LIVE_URL: `http://127.0.0.1:${port}/live`, POLL_MS: "10" };
+  const env = { ...process.env, VERCEL_TOKEN: "stand-in-token", VERCEL_API: `http://127.0.0.1:${port}`, VERCEL_CLI: vercel, GH_BIN: gh, LIVE_URL: `http://127.0.0.1:${port}/live`, POLL_MS: "10", ...extraEnv };
   const result = await run("node", ["scripts/connect-vercel.mjs"], { env }).then(
     (r) => ({ code: 0, ...r }),
     (e) => ({ code: e.code as number, stdout: e.stdout as string, stderr: e.stderr as string }),
@@ -111,8 +114,15 @@ describe("connect-vercel", () => {
     const state = fresh();
     state.cliFails = "git connect";
     const r = await exec(state);
-    expect({ code: r.code, said: r.stderr.includes("git_error: the GitHub app is not installed: install it") && r.stderr.includes("HTTP 400): repository not reachable"), spinnerOnly: r.stderr.includes("failed: Retrieving") })
-      .toEqual({ code: 1, said: true, spinnerOnly: false });
+    expect({ code: r.code, said: r.stderr.includes("git_error: the GitHub app is not installed: install it") && r.stderr.includes("HTTP 400): repository not reachable"), spinner: r.stderr.includes("Retrieving") })
+      .toEqual({ code: 1, said: true, spinner: false });
+  });
+
+  test("a failing CLI that prints the token and a hook address does not get them into the output", async () => {
+    const state = fresh();
+    state.cliFails = "git connect";
+    const r = await exec(state, { LEAK: "1" });
+    expect({ code: r.code, leaked: /stand-in-token|SECRET-HOOK-ID/.test(r.stdout + r.stderr) }).toEqual({ code: 1, leaked: false });
   });
 
   test("when the CLI cannot connect but the REST link route can, the setup carries on to the secret", async () => {

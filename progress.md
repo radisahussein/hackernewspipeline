@@ -353,3 +353,7 @@
 ## fix(web): show why the Vercel setup stopped and try the REST link route — 2026-12-22
 **Done:** The setup script now prints the CLI's real error (the first run showed only its spinner line) and falls back to the REST project-link route when git connect fails; tests cover both.
 **Next:** Run the final setup once with its output logged, then deliver this fix.
+
+## fix(web): correct the setup docs and guard the new error output — 2026-12-22
+**Done:** Updated the script header, cliComplaint comment and README to say git linking can use the REST route; tests now assert the spinner line is gone and that a failing CLI cannot leak the token or hook address; targeted breaks recorded.
+**Next:** Review of this version.
