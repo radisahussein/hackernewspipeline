@@ -349,3 +349,7 @@
 ## a53d832 — 2026-12-21
 **Done:** The movers scale floor is 30px across the largest rise and fall again, with a phone-width test, and the no-fallers test has a recorded failing run.
 **Next:** Re-review, then the merge card.
+
+## fix(web): show why the Vercel setup stopped and try the REST link route — 2026-12-22
+**Done:** The setup script now prints the CLI's real error (the first run showed only its spinner line) and falls back to the REST project-link route when git connect fails; tests cover both.
+**Next:** Run the final setup once with its output logged, then deliver this fix.

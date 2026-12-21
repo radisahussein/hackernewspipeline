@@ -61,20 +61,42 @@ async function step(what, method, path, body) {
   return r.json;
 }
 
+/** What the CLI said when it failed, without its spinner line, the token or any build hook address. */
+function cliComplaint(e) {
+  const text = `${e.stdout ?? ""}\n${e.stderr ?? ""}`;
+  const json = text.match(/\{[\s\S]*\}/)?.[0];
+  let said = text;
+  try {
+    const parsed = JSON.parse(json);
+    said = [parsed.reason, parsed.message, parsed.hint].filter(Boolean).join(": ");
+  } catch {}
+  return said.replaceAll(token, "***").replace(new RegExp(HOOK_URL, "g"), "<hook>").replace(/\s+/g, " ").trim().slice(0, 600);
+}
+
 /** Run the Vercel CLI against the project. Its output may hold the hook address, so it is returned, never printed. */
-function cli(args) {
+function tryCli(args) {
   const env = { ...process.env, VERCEL_ORG_ID: team ?? project.accountId, VERCEL_PROJECT_ID: id };
   try {
-    return execFileSync(CLI[0], [...CLI.slice(1), ...args, "--non-interactive"], { env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    const out = execFileSync(CLI[0], [...CLI.slice(1), ...args, "--non-interactive"], { env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    return { out };
   } catch (e) {
-    return fail(`the Vercel CLI (${args.slice(0, 2).join(" ")}) failed: ${String(e.stderr ?? e.message).split("\n")[0].replaceAll(token, "***")}`);
+    return { complaint: cliComplaint(e) };
   }
 }
 
-function connectRepository() {
+function cli(args) {
+  const r = tryCli(args);
+  return r.complaint === undefined ? r.out : fail(`the Vercel CLI (${args.slice(0, 2).join(" ")}) failed: ${r.complaint}`);
+}
+
+// The CLI's git connect can fail where the REST link route works, so that route is the second try.
+async function connectRepository() {
   if (project.link?.type === "github" && project.link?.repo === REPO.split("/")[1]) return console.log("Already connected to the repository");
-  cli(["git", "connect", `https://github.com/${REPO}.git`, "--yes"]);
-  console.log(`Done: connect ${REPO}, production branch main`);
+  const viaCli = tryCli(["git", "connect", `https://github.com/${REPO}.git`, "--yes"]);
+  if (viaCli.complaint === undefined) return console.log(`Done: connect ${REPO}, production branch main`);
+  const r = await call("POST", `/v9/projects/${id}/link`, { body: { type: "github", repo: REPO }, team });
+  if (!r.ok) fail(`connecting ${REPO} failed. CLI: ${viaCli.complaint}. REST (HTTP ${r.status}): ${r.json.error?.message ?? "no message"}`);
+  console.log(`Done: connect ${REPO} through the REST link route`);
 }
 
 async function ensureDomain() {
@@ -135,7 +157,7 @@ async function checkLive() {
   console.log(`Live: ${LIVE_URL} serves the new site`);
 }
 
-connectRepository();
+await connectRepository();
 await step("set framework, root folder web and Node 22", "PATCH", `/v9/projects/${id}`, {
   framework: "nextjs", rootDirectory: "web", nodeVersion: "22.x", outputDirectory: null,
 });

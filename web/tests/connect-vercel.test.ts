@@ -13,7 +13,7 @@ const run = promisify(execFile);
 const HOOK = "http://127.0.0.1:__PORT__/hook/SECRET-HOOK-ID";
 let server: Server;
 
-type State = { calls: string[]; cliFails: string | null; project: Record<string, unknown>; domains: string[] };
+type State = { calls: string[]; cliFails: string | null; linkRefused: boolean; project: Record<string, unknown>; domains: string[] };
 
 async function start(state: State) {
   server = createServer((req, res) => {
@@ -29,6 +29,7 @@ async function start(state: State) {
       if (key === "GET /live") return (res.writeHead(200), res.end("<h3>Unusual that week</h3>"));
       if (req.headers.authorization !== "Bearer stand-in-token") return send(403, { error: { message: "bad token" } });
       if (key === "GET /v9/projects/radisa-techpulse" || key === "GET /v9/projects/prj_1") return send(200, JSON.parse(JSON.stringify(state.project).replaceAll("__PORT__", String((server.address() as { port: number }).port))));
+      if (key === "POST /v9/projects/prj_1/link") return state.linkRefused ? send(400, { error: { message: "repository not reachable" } }) : send(200, {});
       if (key === "PATCH /v9/projects/prj_1") return send(200, {});
       if (key === "GET /v9/projects/prj_1/domains") return send(200, { domains: state.domains.map((name) => ({ name })) });
       if (key === "POST /v10/projects/prj_1/domains") return send(200, {});
@@ -51,7 +52,7 @@ async function exec(state: State) {
   writeFileSync(vercel, `#!/bin/sh
 echo "$@ org=$VERCEL_ORG_ID project=$VERCEL_PROJECT_ID" >> ${dir}/vercel-args
 case "$1 $2" in
-  "${state.cliFails ?? "none"}") echo "Error: the GitHub app is not installed" >&2; exit 1;;
+  "${state.cliFails ?? "none"}") echo "Retrieving project…" >&2; echo '{"status":"error","reason":"git_error","message":"the GitHub app is not installed","hint":"install it"}'; exit 1;;
   "deploy-hooks create") echo "Created ${HOOK.replace("__PORT__", String(port))}";;
   "deploy-hooks list") echo "[]";;
 esac
@@ -68,7 +69,7 @@ esac
 
 afterEach(() => server?.close());
 
-const fresh = (): State => ({ calls: [], cliFails: null, project: { id: "prj_1", accountId: "acct_1", link: undefined }, domains: ["techpulse.radisa.cc"] });
+const fresh = (): State => ({ calls: [], cliFails: null, linkRefused: true, project: { id: "prj_1", accountId: "acct_1", link: undefined }, domains: ["techpulse.radisa.cc"] });
 
 describe("connect-vercel", () => {
   test("connects the repository, creates the hook, keeps it as the secret and waits for a ready build", async () => {
@@ -104,6 +105,22 @@ describe("connect-vercel", () => {
     const r = await exec(state);
     expect({ code: r.code, hook: r.cliCalls.some((c) => c.startsWith("deploy-hooks")), secret: r.ghArgs, said: r.stderr.includes("GitHub app is not installed") })
       .toEqual({ code: 1, hook: false, secret: null, said: true });
+  });
+
+  test("when both git connections are refused, the message names what each one said", async () => {
+    const state = fresh();
+    state.cliFails = "git connect";
+    const r = await exec(state);
+    expect({ code: r.code, said: r.stderr.includes("git_error: the GitHub app is not installed: install it") && r.stderr.includes("HTTP 400): repository not reachable"), spinnerOnly: r.stderr.includes("failed: Retrieving") })
+      .toEqual({ code: 1, said: true, spinnerOnly: false });
+  });
+
+  test("when the CLI cannot connect but the REST link route can, the setup carries on to the secret", async () => {
+    const state = fresh();
+    state.cliFails = "git connect";
+    state.linkRefused = false;
+    const r = await exec(state);
+    expect({ code: r.code, secret: r.ghArgs?.trim() }).toEqual({ code: 0, secret: "secret set VERCEL_DEPLOY_HOOK --repo radisahussein/hackernewspipeline" });
   });
 
   test("an existing hook on the project is reused, not created again", async () => {
