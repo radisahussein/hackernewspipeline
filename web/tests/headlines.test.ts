@@ -84,4 +84,8 @@ describe("line-end names", () => {
   test("names that would pass the bottom are shifted up to stay inside it", () => {
     expect(spreadLabels([310, 310, 310], 14, 0, 300)).toEqual([272, 286, 300]);
   });
+
+  test("a name near the top is kept at the top limit", () => {
+    expect(spreadLabels([5], 14, 16, 300)).toEqual([16]);
+  });
 });
