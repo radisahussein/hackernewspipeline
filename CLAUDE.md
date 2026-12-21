@@ -1,6 +1,6 @@
 # TechPulse — HN Tech Trend Radar
 
-End-to-end data pipeline. Daily HN ingestion → keyword detection → hype scoring → Streamlit dashboard.
+End-to-end data pipeline. Daily HN ingestion → keyword detection → hype scoring → static Next.js site on Vercel.
 
 ---
 
@@ -60,7 +60,9 @@ Test locations:
 - `src/tests/test_detector.py` — keyword detection, false positive cases
 - `src/tests/test_aggregation.py` — weekly rollup SQL correctness
 - `src/tests/test_anomaly.py` — z-score, trending/crashing flags
-- `src/tests/test_dashboard.py` — Streamlit data layer (not UI)
+- `src/tests/test_refresh_site.py` — the workflow's build-hook step, with a stand-in server
+- `src/tests/test_site_taxonomy.py` — `web/data/categories.json` matches the taxonomy
+- `web/tests/` — the site's data layer on an in-memory DuckDB (`cd web && npm test`) and the Vercel setup script with stand-ins
 - `src/tests/test_rebuild.py` — rebuilding the derived tables: repeatable, rolls back on error
 
 Test rules:
@@ -150,10 +152,11 @@ Do not open a PR or merge unless explicitly asked.
 ├── pyproject.toml         # dependencies and pytest settings; uv.lock pins them
 ├── run_pipeline.py        # rebuild the derived tables without fetching
 ├── .github/workflows/
-│   ├── daily_pipeline.yml # daily fetch + rebuild, uploads hn.duckdb to release v1.0.0
-│   └── tests.yml          # pytest on every push and pull request
-├── .streamlit/config.toml # dashboard theme
-├── docs/dashboard.png     # README screenshot
+│   ├── daily_pipeline.yml # daily fetch + rebuild, uploads hn.duckdb to release v1.0.0, calls the Vercel build hook
+│   └── tests.yml          # pytest, and the site's typecheck, tests and build, on every push and pull request
+├── .github/scripts/refresh-site.sh  # build hook call + workflow re-enable
+├── docs/site.png          # README screenshot
+├── web/                   # Next.js static export: app/, components/, lib/ (queries, derive), tests/, scripts/
 └── src/
     ├── ingestion/client.py      # fetch_stories(): 6-hour windows, split at Algolia's hit cap, retry
     ├── storage/db.py            # DuckDBStore: schema, upsert, fetch start time
@@ -165,11 +168,10 @@ Do not open a PR or merge unless explicitly asked.
     │   ├── weekly_agg.py        # weekly_mentions: zero-filled grid with the hype score
     │   └── velocity.py          # keyword_velocity: change, z-score, trending/crashing flags
     ├── pipeline/flow.py         # Prefect flow: fetch, rebuild, quality checks
-    ├── dashboard/app.py         # Streamlit: week and Trends views, database refresh
     └── tests/                   # conftest.py and one test_*.py per area listed above
 ```
 
-The database `hn.duckdb` is not in Git: its home is the asset of the public release `v1.0.0`. The daily workflow downloads it, updates it and uploads it again; the dashboard and local runs download it from there. `*.duckdb` is git-ignored.
+The database `hn.duckdb` is not in Git: its home is the asset of the public release `v1.0.0`. The daily workflow downloads it, updates it and uploads it again; the site build and local runs download it from there. `*.duckdb` is git-ignored.
 
 ---
 
@@ -189,7 +191,7 @@ The database `hn.duckdb` is not in Git: its home is the asset of the public rele
 
 **Anomaly threshold**: `z = (share − mean) / std`, where share is the keyword's fraction of that week's stories and mean and sample std are taken over the previous 12 calendar weeks, zero weeks included; z is NULL when std is 0. `is_trending = z > 2`, `is_crashing = z < -2`, each only when this week or the previous week has 5 or more mentions. Only complete weeks are scored: the newest week is still in progress. `change` is mentions minus the previous week's mentions.
 
-**Streamlit caching**: All DuckDB query functions decorated with `@st.cache_data(ttl=3600)`.
+**Site data**: `web/` is a Next.js static export. `web/lib/queries.ts` reads the four tables once at build time and `web/lib/derive.ts` derives every view from that data in the browser; no query runs on a visit. Vercel Hobby only builds commits by the account owner, so the daily workflow makes no commit: it calls the `VERCEL_DEPLOY_HOOK` build hook and enables itself again.
 
 ---
 
@@ -200,7 +202,7 @@ Dependencies and Python version: see `pyproject.toml` and `uv.lock`.
 ```bash
 uv sync                                                  # install
 uv run pytest src/tests/ -v                              # tests
-uv run streamlit run src/dashboard/app.py                # dashboard (needs hn.duckdb in the repo root)
+(cd web && npm ci && npm run build && npm test)           # the site: downloads hn.duckdb, builds web/out, runs its tests
 uv run python run_pipeline.py                            # rebuild the derived tables without fetching
 uv run python src/pipeline/flow.py                       # fetch new stories, rebuild, quality checks
 uv run python src/pipeline/flow.py --start 2024-05-18    # refetch every story since a date

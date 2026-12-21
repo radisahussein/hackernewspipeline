@@ -2,9 +2,9 @@
 
 [![Tests](https://github.com/radisahussein/hackernewspipeline/actions/workflows/tests.yml/badge.svg)](https://github.com/radisahussein/hackernewspipeline/actions/workflows/tests.yml)
 
-TechPulse answers which languages, tools and AI names Hacker News is talking about, and which of them are suddenly talked about more or less than usual. A daily pipeline fetches every new story, finds the technologies named in its title, scores each one per week and flags the unusual weeks on a Streamlit dashboard.
+TechPulse answers which languages, tools and AI names Hacker News is talking about, and which of them are suddenly talked about more or less than usual. A daily pipeline fetches every new story, finds the technologies named in its title, scores each one per week and flags the unusual weeks on a static website at [techpulse.radisa.cc](https://techpulse.radisa.cc).
 
-![The dashboard's week view: unusual keywords with their top story, and the biggest movers](docs/dashboard.png)
+![The site's week view: unusual keywords with their top story, and the biggest movers](docs/site.png)
 
 ## By the numbers
 
@@ -26,10 +26,11 @@ flowchart LR
     A["GitHub Actions<br/>daily, 06:00 UTC"] -->|"fetch 6-hour windows"| B["HN Algolia API<br/>search_by_date"]
     B -->|"upsert stories"| C["DuckDB tables<br/>raw_stories, keyword_events,<br/>weekly_mentions, keyword_velocity"]
     C -->|"upload"| D["Release asset<br/>hn.duckdb"]
-    D -->|"download, at most daily"| E["Streamlit Cloud<br/>dashboard"]
+    A -->|"build hook"| E["Vercel build<br/>reads hn.duckdb, bakes static pages"]
+    D -->|"download at build time"| E
 ```
 
-Each run downloads `hn.duckdb`, fetches stories created since the newest stored story, or 3 days ago if that is earlier, rebuilds every derived table from `raw_stories` in one transaction and uploads the file again. Only `raw_stories` carries over between runs, so a change to the keyword list or the scoring reaches every stored story on the next run, and a failed rebuild leaves the previous tables in place.
+Each run downloads `hn.duckdb`, fetches stories created since the newest stored story, or 3 days ago if that is earlier, rebuilds every derived table from `raw_stories` in one transaction uploads the file again and asks Vercel to rebuild the site. Only `raw_stories` carries over between runs, so a change to the keyword list or the scoring reaches every stored story on the next run, and a failed rebuild leaves the previous tables in place.
 
 **Detection.** A story counts for a keyword when its title names it (titles only, never URLs). Patterns match whole words. A keyword spelled with a capital keeps the case of its first letter (`Go` does not match "go wrong"; `GitLab` matches "Gitlab"), React, LoRA and Neon match only their exact spelling, and all-lowercase keywords match in any case. All-caps and all-lowercase keywords also match their plural ("LLMs"). A few phrases that name something else ("Taylor Swift", "Franz Kafka") are removed first. A story can name several keywords.
 
@@ -55,15 +56,20 @@ keyword_velocity (keyword, week_start PK, change, baseline_share, baseline_share
 
 ## Run it locally
 
+The site lives in `web/` (Next.js, a static export). It reads `hn.duckdb` while it builds and bakes every number into the page, so nothing runs when someone visits.
+
 ```bash
-uv sync
-curl -L -o hn.duckdb https://github.com/radisahussein/hackernewspipeline/releases/download/v1.0.0/hn.duckdb
-uv run streamlit run src/dashboard/app.py
+cd web
+npm ci
+npm run build                     # downloads the published hn.duckdb to web/.data/, writes web/out/
+HN_DB_PATH=/path/to/hn.duckdb npm run build   # or build from a local copy
+npm run dev                       # development server (needs web/.data/hn.duckdb or HN_DB_PATH)
+npm test                          # the site's data tests, on an in-memory DuckDB
 ```
 
-If the app says the data is missing or out of date, the download was built before the current schema: run `uv run python run_pipeline.py` to rebuild its derived tables, then reload.
+If the build says a table or column is missing, the database was built before the current schema: run `uv run python run_pipeline.py` on a copy of it to rebuild its derived tables.
 
-Run the tests with `uv run pytest src/tests/ -v`.
+The pipeline: `uv sync`, then `uv run pytest src/tests/ -v`.
 
 ### Rebuild from scratch
 
@@ -75,9 +81,11 @@ uv run python src/pipeline/flow.py --start 2024-05-18   # refetch every story si
 
 ## Deploy
 
-The dashboard runs on Streamlit Cloud with `src/dashboard/app.py` as the main file; it installs the locked dependencies from `pyproject.toml` and `uv.lock`. Set the `DUCKDB_DOWNLOAD_URL` secret to the release page or the file's download URL above. When its local `hn.duckdb` is missing, unreadable, built for an older schema or a day old, the app downloads the release asset (at most once an hour) and swaps it in only if it is usable; otherwise it shows a one-line message.
+The site is the Vercel project `radisa-techpulse` (Hobby plan, non-commercial use), with `web` as its root folder and `main` as its production branch, served at techpulse.radisa.cc. Each build downloads the release asset and reads it with `@duckdb/node-api`. If a build fails, the previous site stays up.
 
-`.github/workflows/daily_pipeline.yml` runs the pipeline every day and on demand, with an optional `start_date` input for a refetch. Runs never overlap, and each keeps the database it downloaded as a 7-day artifact before changing anything. The workflow then commits `last_pipeline_run.txt` to `main`: that bot commit records the last run, restarts the Streamlit app and counts as repository activity, which stops GitHub pausing the schedule after 60 days without any. `.github/workflows/tests.yml` runs the test suite on every push and pull request.
+`.github/workflows/daily_pipeline.yml` runs the pipeline every day and on demand, with an optional `start_date` input for a refetch. Runs never overlap, and each keeps the database it downloaded as a 7-day artifact before changing anything. After uploading the database, the last step (`.github/scripts/refresh-site.sh`) calls the Vercel build hook stored as the `VERCEL_DEPLOY_HOOK` secret, then enables the workflow again through GitHub's API so the schedule is not paused after 60 days without repository activity. The workflow makes no commit: Vercel's Hobby plan only builds commits by the account owner, so a bot commit would be refused. `.github/workflows/tests.yml` runs the Python tests and builds the site on every push and pull request.
+
+`web/scripts/connect-vercel.mjs` is the one-off setup that connected the Vercel project to this repository and created the hook. `web/data/categories.json` copies the keyword categories from `src/transforms/taxonomy.py`; regenerate it with `uv run python web/scripts/export_taxonomy.py` after changing the taxonomy (a test fails when it is stale).
 
 ## Known limitations
 
@@ -95,7 +103,8 @@ The dashboard runs on Streamlit Cloud with `src/dashboard/app.py` as the main fi
 
 ## Design decisions
 
-- **One DuckDB file, shipped as a release asset.** The dashboard needs no database server and a run's result is one file; the cost is a single writer and a download on every refresh.
+- **One DuckDB file, shipped as a release asset.** The site needs no database server and a run's result is one file; the cost is a single writer and a download on every site build.
+- **Static site instead of a server.** Every number is computed at build time, so a visit costs nothing and cannot fail; the cost is that data is as fresh as the last build, at most a day old.
 - **Rebuild instead of update.** Derived tables are recomputed from `raw_stories` every run, so scoring rules never leave old and new numbers mixed.
 - **Percent ranks instead of min-max scaling.** One keyword that dominates a week would otherwise squash every other score toward zero.
 - **Share instead of counts for anomalies.** Hacker News volume varies by week; a keyword's share of that week's stories does not.
