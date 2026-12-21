@@ -295,3 +295,25 @@
 ## e16b401 — 2026-12-21
 **Done:** The README counts the refetched published database, drops the missing-stories limitation and shows a new dashboard screenshot.
 **Next:** Merge the README update.
+
+## 9ac4453 — 2026-12-21
+**Done:** web/ holds a Next.js static-export site (Editorial look, category pills, past weeks, trends, keyword table) that reads hn.duckdb at build time, with data tests on an in-memory DuckDB.
+**Next:** Remove the Streamlit app.
+
+## d88904e — 2026-12-21
+**Done:** The Streamlit app, its theme, its tests, the daily timestamp file and the streamlit and altair packages are gone.
+**Next:** Switch the daily workflow to a build hook.
+
+## c7b8f67 — 2026-12-21
+**Done:** The daily workflow no longer commits; it calls the Vercel build hook and enables itself again, and CI builds web/.
+**Next:** Update the docs.
+
+## Vercel site complete — 2026-12-21
+**Done:**
+- web/ static site replaces the Streamlit dashboard, with browsable past weeks and picks kept in the address
+- Daily workflow calls the VERCEL_DEPLOY_HOOK build hook and re-enables itself; no bot commit
+- CI job builds web/; README and CLAUDE.md describe the site
+- web/scripts/connect-vercel.mjs, tested with stand-ins, connects radisa-techpulse and creates the hook
+**Next:**
+- After merge, run connect-vercel.mjs once with the kept Vercel token and store VERCEL_DEPLOY_HOOK (needs approval)
+- Delete the Streamlit app on streamlit.app when the site is live
