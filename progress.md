@@ -329,3 +329,7 @@
 ## 47d95b3 — 2026-12-21
 **Done:** Trend-chart names now sit at the last complete week and stay inside the plot; tests that had no failing run were checked against deliberate breaks; refresh-site.sh comment corrected.
 **Next:** Re-review, then live proof.
+
+## e76aeb7 — 2026-12-21
+**Done:** Added a test for the top limit of the chart names and recorded failing runs for both limits.
+**Next:** Re-review, then live proof.
