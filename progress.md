@@ -341,3 +341,7 @@
 ## 7546d9d — 2026-12-21
 **Done:** The movers chart leaves room for its longest value label, found while retaking the proof pictures.
 **Next:** Re-review of the two small fixes, then the merge card.
+
+## 3ab5ec6 — 2026-12-21
+**Done:** The movers chart picks the largest scale at which every value label fits beside its own bar, with tests for the layout.
+**Next:** Re-review, then the merge card.
