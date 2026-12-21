@@ -333,3 +333,11 @@
 ## e76aeb7 — 2026-12-21
 **Done:** Added a test for the top limit of the chart names and recorded failing runs for both limits.
 **Next:** Re-review, then live proof.
+
+## 0f20ac8 — 2026-12-21
+**Done:** The hype column has room for 100.
+**Next:** Movers label room, then proof.
+
+## 7546d9d — 2026-12-21
+**Done:** The movers chart leaves room for its longest value label, found while retaking the proof pictures.
+**Next:** Re-review of the two small fixes, then the merge card.
