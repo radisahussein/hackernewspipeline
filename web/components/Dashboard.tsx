@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { keywordsOf } from "@/lib/derive";
 import type { PeriodId, SiteData } from "@/lib/types";
 import { DEFAULT_VIEW, parseView, viewSearch, type View } from "@/lib/urlstate";
+import { Footer } from "./Footer";
 import { CategoryBar, Header } from "./Header";
 import { HowItWorks } from "./HowItWorks";
 import { KeywordsTable } from "./KeywordsTable";
@@ -42,6 +43,7 @@ export function Dashboard({ data }: { data: SiteData }) {
         <KeywordsTable data={data} week={view.week ?? latest} category={view.category} />
         <HowItWorks />
       </main>
+      <Footer />
     </div>
   );
 }

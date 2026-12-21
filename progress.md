@@ -357,3 +357,7 @@
 ## fix(web): correct the setup docs and guard the new error output — 2026-12-22
 **Done:** Updated the script header, cliComplaint comment and README to say git linking can use the REST route; tests now assert the spinner line is gone and that a failing CLI cannot leak the token or hook address; targeted breaks recorded.
 **Next:** Review of this version.
+
+## feat(web): add copyright and contact footer — 2026-12-22
+**Done:** The dashboard ends with a footer: © 2026 Radisa Rachmadi plus email, GitHub and LinkedIn links, with a render test.
+**Next:** Review and merge.
