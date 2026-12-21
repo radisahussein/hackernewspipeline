@@ -79,6 +79,7 @@ uv run pytest src/tests/ -v
 # Wait for all to pass.
 uv run pytest src/tests/ -v
 # Must pass again. Flaky = broken.
+cd web && npm test   # the site's tests, also twice
 ```
 
 Tests must pass twice in a row to be considered stable. If you see a pass then fail, find the race condition or shared state before committing.

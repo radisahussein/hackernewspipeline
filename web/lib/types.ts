@@ -27,6 +27,10 @@ export type SiteData = {
   weeks: string[];
   /** Weeks that have a score: every week but the one in progress, and the first 12. */
   scored: string[];
+  /** Stories posted each week, aligned to weeks. */
+  totals: number[];
+  /** Stories that named a keyword each week, overall ("All") and within each category. */
+  named: Record<string, number[]>;
   categories: string[];
   keywords: Record<string, KeywordSeries>;
   flags: Record<string, Flag[]>;

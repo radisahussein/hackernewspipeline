@@ -1,4 +1,4 @@
-import { Section } from "./ThisWeek";
+import { Section } from "./Section";
 
 export function HowItWorks() {
   return (

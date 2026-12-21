@@ -1,24 +1,63 @@
 @import "tailwindcss";
 
-@theme {
-  --color-paper: #f6f6ef;
-  --color-ink: #1c1a17;
-  --color-muted: #5f5b52;
-  --color-rule: #dcd9cc;
-  --color-grid: #e4e1d5;
-  --color-accent: #c2410c;
-  --color-mark: #ff6600;
-  --color-rise: #1f7a5c;
-  --color-fall: #b3261e;
-  --font-head: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, ui-serif, serif;
-  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+/* Editorial look: Hacker News's paper colour in light, the same inks on a dark paper in dark. */
+:root {
+  color-scheme: light dark;
+  --paper: #f6f6ef;
+  --ink: #1c1a17;
+  --muted: #5f5b52;
+  --rule: #dcd9cc;
+  --grid: #e4e1d5;
+  --accent: #c2410c;
+  --mark: #ff6600;
+  --rise: #1f7a5c;
+  --fall: #b3261e;
+  /* One colour per picked keyword, in an order whose neighbours stay distinct for colour-blind readers. */
+  --s0: #1d6fd1;
+  --s1: #c2410c;
+  --s2: #00806a;
+  --s3: #9a6a00;
+  --s4: #c2307a;
+  --s5: #6b57d6;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #17150f;
+    --ink: #ece8dc;
+    --muted: #a8a395;
+    --rule: #3a372c;
+    --grid: #2a281f;
+    --accent: #ff8a4c;
+    --mark: #ffa066;
+    --rise: #4cc38a;
+    --fall: #ff7b72;
+    --s0: #5aa2f5;
+    --s1: #ff8a4c;
+    --s2: #2fc9a8;
+    --s3: #e0b04a;
+    --s4: #f07ab2;
+    --s5: #a99bff;
+  }
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-rule: var(--rule);
+  --color-grid: var(--grid);
+  --color-accent: var(--accent);
+  --color-mark: var(--mark);
+  --color-rise: var(--rise);
+  --color-fall: var(--fall);
 }
 
 html { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { background: var(--color-paper); color: var(--color-ink); font-family: var(--font-body); }
-a { color: var(--color-accent); text-underline-offset: 3px; }
-a:hover { color: var(--color-mark); }
-:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+body { background: var(--paper); color: var(--ink); font-family: var(--font-sans), system-ui, sans-serif; }
+a { color: var(--accent); text-underline-offset: 3px; }
+a:hover { color: var(--mark); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .num { font-variant-numeric: tabular-nums; }
-.head { font-family: var(--font-head); letter-spacing: -0.01em; }
+.head { font-family: var(--font-serif), Georgia, serif; letter-spacing: -0.01em; }

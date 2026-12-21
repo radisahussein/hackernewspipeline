@@ -1,7 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { Fixture, WEEK } from "./db";
 
-// Intents ported from the retired Streamlit dashboard's test_dashboard.py.
 
 describe("flags", () => {
   test("every flagged keyword is listed once, most unusual first", async () => {

@@ -6,7 +6,7 @@ export type Category = "All" | string;
 export type Mover = { keyword: string; change: number; stories: number; previous: number; label: string };
 export type TableRow = { keyword: string; category: string; stories: number; change: number; trend: number[]; hype: number };
 
-function inCategory(data: SiteData, keyword: string, category: Category): boolean {
+export function inCategory(data: SiteData, keyword: string, category: Category): boolean {
   return category === "All" || data.keywords[keyword].category === category;
 }
 
