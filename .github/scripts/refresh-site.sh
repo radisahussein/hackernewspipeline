@@ -12,6 +12,6 @@ echo "Site build requested"
 # GitHub pauses a schedule after 60 days without repository activity. The daily run no longer
 # commits, so enabling the workflow again on every run is meant to keep the schedule going.
 # GitHub's documentation does not say that this call resets the counter; community tools
-# (gh-workflow-immortality, keepalive-workflow) rely on it. The README says how to check.
+# (gh-workflow-immortality, keepalive-workflow) rely on it. The README says what to do if the schedule stops.
 gh api --method PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/daily_pipeline.yml/enable"
 echo "Workflow enabled"

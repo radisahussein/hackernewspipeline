@@ -42,7 +42,7 @@ describe("keywords and tables", () => {
     expect(keywordsOf(data, "Languages")).toEqual(["Rust", "Python"]);
   });
 
-  test("the week table has the 12 weeks up to that week and the hype", async () => {
+  test("the week table has the week's stories, change, weeks of stories up to it and the hype", async () => {
     const { data } = await site([["Rust", 5, 30]]);
     expect(weekTable(data, WEEK, "All")).toMatchObject([{ keyword: "Rust", stories: 30, change: 25, trend: [5, 30], hype: 50 }]);
   });

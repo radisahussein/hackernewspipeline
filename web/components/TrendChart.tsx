@@ -13,11 +13,12 @@ function niceMax(v: number): number {
   return Math.ceil(v / step) * step;
 }
 
-/** Vertical positions for the names at the line ends: each at its line's end, pushed apart so none overlap. */
-export function spreadLabels(ys: number[], gap: number): number[] {
+/** Vertical positions for the names at the line ends: each at its line's end, pushed apart so none overlap, and the group kept between top and bottom. */
+export function spreadLabels(ys: number[], gap: number, top: number, bottom: number): number[] {
   const order = ys.map((y, i) => [y, i]).sort((a, b) => a[0] - b[0]);
   const placed: number[] = [];
-  for (const [y] of order) placed.push(placed.length ? Math.max(y, placed[placed.length - 1] + gap) : y);
+  for (const [y] of order) placed.push(placed.length ? Math.max(y, placed[placed.length - 1] + gap) : Math.max(y, top));
+  for (let n = placed.length - 1; n >= 0; n--) placed[n] = Math.min(placed[n], n === placed.length - 1 ? bottom : placed[n + 1] - gap);
   const result: number[] = [];
   order.forEach(([, i], n) => (result[i] = placed[n]));
   return result;
@@ -68,7 +69,8 @@ export function TrendChart({ weeks, series, colours }: { weeks: string[]; series
   const ticks = [...new Set([0, 1, 2, 3, 4].map((t) => Math.round((max * t) / 4)))];
   const months = weeks.flatMap((w, i) => (i === 0 || w.slice(0, 7) !== weeks[i - 1].slice(0, 7) ? [{ i, w }] : []));
   const every = Math.ceil(months.length / Math.max(2, Math.floor(width / 90)));
-  const names = spreadLabels(series.map((s) => y(s.stories[last])), LABEL_GAP);
+  // The week in progress is only partly counted, so the solid line ends one week earlier.
+  const names = spreadLabels(series.map((s) => y(s.stories[Math.max(0, last - 1)])), LABEL_GAP, M.top + 4, H - M.bottom);
   const short = (name: string) => (narrow && name.length > 11 ? `${name.slice(0, 10)}…` : name);
 
   const move = (e: React.PointerEvent<SVGSVGElement>) => {

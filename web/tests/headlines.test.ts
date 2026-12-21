@@ -24,8 +24,9 @@ describe("week headline", () => {
   test("a mixed week counts the ups and downs", async () => {
     const f = await Fixture.create();
     await f.week("Rust", 10, 40, { z: 4, trending: true });
+    await f.week("Zig", 10, 30, { z: 3, trending: true });
     await f.week("Perl", 40, 10, { z: -4, crashing: true });
-    expect((weekHeadline(await f.site(), WEEK, "All")).summary).toBe("2 keywords were unusual that week, 1 up and 1 down.");
+    expect((weekHeadline(await f.site(), WEEK, "All")).summary).toBe("3 keywords were unusual that week, 2 up and 1 down.");
   });
 });
 
@@ -73,10 +74,14 @@ describe("table headline", () => {
 
 describe("line-end names", () => {
   test("names whose lines end close together are pushed apart by the gap", () => {
-    expect(spreadLabels([100, 102, 160], 14)).toEqual([100, 114, 160]);
+    expect(spreadLabels([100, 102, 160], 14, 0, 300)).toEqual([100, 114, 160]);
   });
 
   test("each name keeps its own position in the result", () => {
-    expect(spreadLabels([160, 100], 14)).toEqual([160, 100]);
+    expect(spreadLabels([160, 100], 14, 0, 300)).toEqual([160, 100]);
+  });
+
+  test("names that would pass the bottom are shifted up to stay inside it", () => {
+    expect(spreadLabels([310, 310, 310], 14, 0, 300)).toEqual([272, 286, 300]);
   });
 });
