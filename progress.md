@@ -317,3 +317,7 @@
 **Next:**
 - After merge, run connect-vercel.mjs once with the kept Vercel token and store VERCEL_DEPLOY_HOOK (needs approval)
 - Delete the Streamlit app on streamlit.app when the site is live
+
+## 2efb60e — 2026-12-21
+**Done:** Review fixes: site rebuilt with headline numbers, finding headlines, line-end names, dark mode and width-aware charts; Vercel setup script now uses the documented CLI; tests for headlines; docs and keep-alive source note.
+**Next:** Independent review of this version, then proof.
