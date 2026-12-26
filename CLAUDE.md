@@ -62,7 +62,7 @@ Test locations:
 - `src/tests/test_anomaly.py` — z-score, trending/crashing flags
 - `src/tests/test_refresh_site.py` — the workflow's build-hook step, with a stand-in server
 - `src/tests/test_site_taxonomy.py` — `web/data/categories.json` matches the taxonomy
-- `web/tests/` — the site's data layer on an in-memory DuckDB (`cd web && npm test`) and the Vercel setup script with stand-ins
+- `web/tests/` — the site's data layer on an in-memory DuckDB (`cd web && npm test`), the old-link forwarding, the stack versions against `uv.lock`, and the Vercel setup script with stand-ins
 - `src/tests/test_rebuild.py` — rebuilding the derived tables: repeatable, rolls back on error
 
 Test rules:
@@ -191,6 +191,8 @@ The database `hn.duckdb` is not in Git: its home is the asset of the public rele
 **Hype score formula**: `0.5 × rank(mentions) + 0.3 × rank(total points) + 0.2 × rank(total comments)`, where each rank is `PERCENT_RANK() × 100` among all keywords that week, so one outlier keyword or one viral story cannot set the scale.
 
 **Anomaly threshold**: `z = (share − mean) / std`, where share is the keyword's fraction of that week's stories and mean and sample std are taken over the previous 12 calendar weeks, zero weeks included; z is NULL when std is 0. `is_trending = z > 2`, `is_crashing = z < -2`, each only when this week or the previous week has 5 or more mentions. Only complete weeks are scored: the newest week is still in progress. `change` is mentions minus the previous week's mentions.
+
+**Site pages**: `/` is the project page (what it is, key numbers, trends preview, pipeline, stack); the dashboard is at `/dashboard`. Old root links carrying `week`, `kw`, `cat`, `period` or a dashboard `#section` are forwarded there by `ForwardOldLinks`. Python versions on the page live in `web/data/stack.json`, because the build sees only `web/`; a test keeps them equal to `uv.lock`, so update both together.
 
 **Site data**: `web/` is a Next.js static export. `web/lib/queries.ts` reads the four tables once at build time and `web/lib/derive.ts` derives every view from that data in the browser; no query runs on a visit. Vercel Hobby only builds commits by the account owner, so the daily workflow makes no commit: it calls the `VERCEL_DEPLOY_HOOK` build hook and enables itself again.
 

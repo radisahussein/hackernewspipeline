@@ -21,7 +21,7 @@ export function SectionLinks({ className }: { className: string }) {
 export function Header({ data }: { data: SiteData }) {
   return (
     <header className="pt-10 pb-6">
-      <p className="text-xs uppercase tracking-[0.2em] text-muted">Hacker News, week by week</p>
+      <p className="text-xs uppercase tracking-[0.2em] text-muted">Hacker News, week by week · <a href="/" className="text-muted">About this project</a></p>
       <h1 className="head mt-2 text-5xl font-semibold sm:text-6xl">TechPulse</h1>
       <p className="head mt-3 max-w-2xl text-xl text-muted">
         Which languages, tools and AI names Hacker News is talking about, and which are suddenly talked about more or less than usual.
