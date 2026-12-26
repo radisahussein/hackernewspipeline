@@ -361,3 +361,7 @@
 ## feat(web): add copyright and contact footer — 2026-12-22
 **Done:** The dashboard ends with a footer: © 2026 Radisa Rachmadi plus email, GitHub and LinkedIn links, with a render test.
 **Next:** Review and merge.
+
+## 39a14d8 — 2026-12-26
+**Done:** Added the project page at the root, moved the dashboard to /dashboard and forwarded old root links.
+**Next:** Wait for review.
