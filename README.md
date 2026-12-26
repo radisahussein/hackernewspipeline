@@ -56,7 +56,7 @@ keyword_velocity (keyword, week_start PK, change, baseline_share, baseline_share
 
 ## Run it locally
 
-The site lives in `web/` (Next.js, a static export). It reads `hn.duckdb` while it builds and bakes every number into the page, so nothing runs when someone visits.
+The site lives in `web/` (Next.js, a static export): a project page at `/` and the dashboard at `/dashboard`. It reads `hn.duckdb` while it builds and bakes every number into the page, so nothing runs when someone visits.
 
 ```bash
 cd web
